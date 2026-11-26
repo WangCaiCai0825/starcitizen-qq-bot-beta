@@ -1,0 +1,98 @@
+# 群聊社交功能的文案。改完重启机器人生效。
+# {name} 会换成群友的群名片（没有就用昵称），{group} 会换成群名。
+# {title} 是对群友的称呼，{everyone} 是对大家的称呼，按下面 titles 的设置换：
+#   普通群「公民 / 各位公民」，舰队群「舰队成员 / 各位舰队成员」，舰队群群主发的消息「舰团长 / 舰团长」
+
+# 舰队群：用「舰队」的说法；不在这里的群都按普通群聊处理
+fleet_groups:
+  - 100000001   # 黑海岸驻斯坦顿分部
+
+# QQ 官方机器人那边的群 ID（官方接口不给群号，给的是加密过的 ID）→ 真实群号。
+# 官方机器人进了新群、在群里被 @ 一次后，日志里 [Group:……] 那串就是它的 ID，照着加一行
+official_groups:
+  "0000000000000000000000000000AAA1": 100000001   # 黑海岸驻斯坦顿分部
+  "0000000000000000000000000000AAA2": 100000002   # 示例大群
+
+# QQ 官方机器人那边的用户 ID（openid，每个人在每个机器人下都不一样）→ 真实 QQ 号。
+# 登记了的人，官方机器人那边也认得出是谁（集结报名用真名、舰团长权限、群友档案）
+official_users:
+  "0000000000000000000000000000BBB1": 20000001   # 舰团长
+
+titles:
+  group: "公民"
+  fleet: "舰队成员"
+  fleet_owner: "舰团长"
+
+welcome:
+  enabled: true
+  fleet:
+    title: "欢迎 {name} 加入黑海岸驻斯坦顿分部！"
+    lines:
+      - "我是守岸人号舰载AI，舰船、装备、蓝图、价格都可以问我"
+      - "发 /帮助 查看全部指令，发 /玩家 <RSI 用户名> 查看你的公民档案"
+      - "想找人一起出任务，发 /集结 <类型> [人数] [说明]"
+  group:
+    title: "欢迎 {name} 加入{group}！"
+    lines:
+      - "我是守岸人号舰载AI，舰船、装备、蓝图、价格都可以问我"
+      - "发 /帮助 查看全部指令"
+
+# /kook 回复的 KOOK 语音服务器信息（两个群都能用；个别群可以在下面 groups 里单独写 kook 覆盖）
+kook:
+  name: "示例大群"
+  server_id: "12345678"
+  # 邀请链接（KOOK 里「邀请好友」复制出来的，例如 https://kook.top/xxxxxx）；填了会在卡片上放二维码
+  invite: ""
+  caption: "组队开黑、跑任务上语音"
+
+# 个别群的专用文案（写了哪项就用哪项，没写的按上面的舰队群 / 普通群文案）
+groups:
+  100000002:   # 示例大群
+    welcome:
+      title: "欢迎 {name} 加入示例大群！"
+      lines:
+        - "请阅读置顶群公告，并将群ID改为公民ID以避免误清"
+        - "群KOOK：12345678"
+        - "发 /帮助 可以查看我的全部指令"
+
+farewell:
+  enabled: true
+  fleet:
+    title: "o7，{name} 离开了舰队"
+    lines:
+      - "愿星光照亮你的航路，{title}"
+  group:
+    title: "o7，{name} 离开了群聊"
+    lines:
+      - "愿星光照亮你的航路，{title}"
+
+# 群友发的消息正好是这些词时，守岸人回一张对应的表情（同一个人发同一个词，60 秒内只回一次；不同的人都会回）
+# mood 可选：o7 30k claim qt elevator medbed welcome think angry cry shock smug sleepy（发守岸人卡片）
+# stickers：直接发 scdata/assets/sticker_<名字>.jpg 表情图，写多张时随机挑一张
+keywords:
+  cooldown_seconds: 60
+  replies:
+    - words: ["o7", "07", "敬礼"]
+      mood: o7
+      title: "o7！"
+      lines: ["向{everyone}致敬"]
+    - words: ["30k", "30000", "又30k了", "断连"]
+      mood: 30k
+      title: "又 30K 了……"
+      lines: ["服务器断连，稍等一下再重新登录吧", "发 /状态 可以看 RSI 服务器状态"]
+    - words: ["理赔", "claim", "等船", "等理赔"]
+      mood: claim
+      title: "正在等待领船……"
+      lines: ["发 /船 <船名> 可以看到理赔时间"]
+    - words: ["qt", "量子跃迁", "跃迁"]
+      mood: qt
+      title: "量子跃迁，出发！"
+      lines: ["一路顺风，{title}"]
+    - words: ["电梯", "电梯坏了", "elevator"]
+      mood: elevator
+      title: "电梯又坏了？"
+      lines: ["换一部电梯试试，或者重新呼叫一次"]
+    - words: ["医疗床", "寄了", "死了", "med bed"]
+      mood: medbed
+      title: "医疗床重生中……"
+      lines: ["出门前记得设置好重生点"]

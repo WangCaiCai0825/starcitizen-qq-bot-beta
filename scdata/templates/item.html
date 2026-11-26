@@ -1,0 +1,143 @@
+<!doctype html>
+{% import '_brand.html' as deco %}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+{% include '_theme.css' %}
+  .hero { height: 230px; background: radial-gradient(ellipse at center, #1c2b47 0%, #0b1220 75%); display: flex; align-items: center; justify-content: center; }
+  .hero img { max-height: 210px; max-width: 640px; object-fit: contain; }
+  .head { padding: 22px 28px 6px; }
+  .head.plain { padding-top: 28px; background: linear-gradient(135deg, #12284a 0%, #0b1220 70%); padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .head h1 { font-size: 34px; font-weight: 700; }
+  .head .en { font-size: 18px; color: #c9d6ea; margin-top: 2px; }
+  .head .manu { font-size: 15px; color: var(--muted); margin-top: 4px; }
+  .content { padding: 4px 28px 24px; }
+  .same-name { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; font-size: 14px; background: rgba(255, 196, 92, .1); border: 1px solid rgba(255, 196, 92, .35); color: #ffd58a; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  .tag { padding: 4px 12px; border-radius: 999px; background: rgba(92,200,255,.12); color: var(--accent); font-size: 15px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 16px; }
+  .fact { display: grid; grid-template-columns: 150px 1fr 170px; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .fact:last-child { border-bottom: none; }
+  .fact .label { color: var(--muted); font-size: 16px; }
+  .fact .value { text-align: right; font-size: 17px; font-weight: 600; }
+  .fact .value .cmp { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .track { position: relative; height: 10px; background: #1b2740; border-radius: 5px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 5px; }
+  .fill.high { background: var(--high); } .fill.mid { background: var(--mid); } .fill.low { background: var(--low); }
+  .common { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .chip .k { font-size: 13px; color: var(--muted); }
+  .chip .v { font-size: 18px; font-weight: 700; margin-top: 3px; }
+  .place { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .place:last-child { border-bottom: none; }
+  .place .price { font-weight: 700; color: var(--accent); }
+  .place .where { color: var(--muted); font-size: 14px; }
+  .empty { color: var(--muted); padding: 8px 0; font-size: 15px; }
+  .bp-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .bp-row:last-child { border-bottom: none; }
+  .bp-row .label { color: var(--muted); font-size: 16px; padding-top: 2px; }
+  .bp-row .value { font-size: 17px; font-weight: 600; }
+  .bp-row .value.good { color: var(--high); } .bp-row .value.warn { color: #fbbf24; }
+  .bp-row .note { color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; }
+  .mats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mat { padding: 6px 12px; border-radius: 10px; background: rgba(92,200,255,.08); border: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+  .mat .amt { color: var(--accent); margin-left: 6px; }
+  .mat .en { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px; }
+  .missions { width: 100%; border-collapse: collapse; }
+  .missions th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .missions td { padding: 9px 6px; border-bottom: 1px solid var(--line); font-size: 15px; vertical-align: top; }
+  .missions tr:last-child td { border-bottom: none; }
+  .missions .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .missions .cond { color: #fbbf24; white-space: nowrap; }
+  .story p { font-size: 16px; line-height: 1.8; color: #cfd9ea; text-indent: 2em; padding: 6px 0; }
+{% if brand %}
+{% include '_shore.css' %}
+  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
+{% endif %}
+</style>
+</head>
+<body>
+  {% if image %}<div class="hero">{{ deco.brand_bar(brand, "物品档案") }}{{ deco.butterflies(brand) }}<img src="{{ image }}"></div>{% else %}{{ deco.strip(brand, "物品档案") }}{% endif %}
+  <div class="head {% if not image %}plain{% endif %}">
+    <h1>{{ zh_name or en_name }}</h1>
+    {% if zh_name %}<div class="en">{{ en_name }}</div>{% endif %}
+    {% if manufacturer %}<div class="manu">{{ manufacturer }}</div>{% endif %}
+  </div>
+  <div class="content">
+    <div class="tags">{% for t in tags %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+    {% if same_name %}<div class="same-name">{{ same_name }}</div>{% endif %}
+
+    {% if facts %}
+    <h2>属性{% if has_bars %} <small>按同类型同尺寸排名（{{ peer_count }} 种），越长越靠前</small>{% endif %}</h2>
+    <div class="panel">
+      {% for f in facts %}
+      <div class="fact">
+        <div class="label">{{ f.label }}</div>
+        <div>{% if f.width is not none %}<div class="track"><div class="fill {{ f.level }}" style="width: {{ f.width }}%"></div></div>{% endif %}</div>
+        <div class="value">{{ f.value }}{% if f.compare %}<span class="cmp">{{ f.compare }}</span>{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if common %}
+    <h2>通用参数</h2>
+    <div class="common">
+      {% for k, v in common %}<div class="chip"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>游戏内购买 <small>aUEC{% if buy_total > buy|length %}，共 {{ buy_total }} 处有售，显示最便宜的 {{ buy|length }} 处{% endif %}</small></h2>
+    <div class="panel">
+      {% for p in buy %}
+      <div class="place"><div class="price">{{ p.price }}</div><div>{{ p.terminal }}<div class="where">{{ p.where }}</div></div></div>
+      {% else %}<div class="empty">暂无售卖记录（可能只能通过任务、拾取或合成获得）</div>{% endfor %}
+    </div>
+
+    {% if blueprint %}
+    <h2>蓝图信息</h2>
+    <div class="panel">
+      <div class="bp-row"><div class="label">蓝图获取</div><div class="value {{ blueprint.unlock_level }}">{{ blueprint.unlock }}</div></div>
+      <div class="bp-row"><div class="label">制造时间</div><div class="value">{{ blueprint.time }}</div></div>
+      <div class="bp-row"><div class="label">制造材料</div><div>
+        <div class="mats">{% for m in blueprint.materials %}<span class="mat">{{ m.name }}{% if m.en %}<span class="en">{{ m.en }}</span>{% endif %}<span class="amt">{{ m.amount }}</span></span>{% else %}<span class="empty">未收录</span>{% endfor %}</div>
+        {% if blueprint.quality %}<div class="note">材料品质会影响：{{ blueprint.quality }}</div>{% endif %}
+      </div></div>
+      {% if blueprint.dismantle %}
+      <div class="bp-row"><div class="label">拆解</div><div class="value">{{ blueprint.dismantle }}
+        {% if blueprint.returns %}<div class="note">返还：{% for m in blueprint.returns %}{{ m.name }} {{ m.amount }}{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
+      </div></div>
+      {% endif %}
+    </div>
+
+    {% if blueprint.missions %}
+    <h2>蓝图解锁任务{% if blueprint.missions_more %} <small>另有 {{ blueprint.missions_more }} 个任务也能解锁</small>{% endif %}</h2>
+    <div class="panel">
+      <table class="missions">
+        <tr><th>任务</th><th>发布方 / 星系</th><th>条件</th></tr>
+        {% for m in blueprint.missions %}
+        <tr>
+          <td>{{ m.title }}{% if m.title_en or m.variants %}<span class="sub">{{ m.title_en }}{% if m.title_en and m.variants %} · {% endif %}{{ m.variants }}</span>{% endif %}</td>
+          <td>{{ m.giver }}<span class="sub">{{ m.where }}</span></td>
+          <td class="cond">{{ m.conditions }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if story %}
+    <h2>介绍</h2>
+    <div class="panel story">{% for para in story %}<p>{{ para }}</p>{% endfor %}</div>
+    {% endif %}
+
+    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX</div>{% endif %}
+    <div class="footer">
+      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki · UEX{% endif %}</span>
+      <span>{{ version }}{% if generated_at %} · 生成于 {{ generated_at }}{% endif %}</span>
+    </div>
+  </div>
+</body>
+</html>

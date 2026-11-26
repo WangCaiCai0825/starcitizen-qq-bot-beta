@@ -1,0 +1,66 @@
+{# 黑海岸 · 守岸人主题的装饰。brand 为 None 时什么都不输出，卡片保持原样。 #}
+
+{% macro brand_bar(brand, label) %}
+{% if brand %}
+<div class="brand">
+  {% if brand.fleet %}<div class="fleet">{% if brand.logo %}<img src="{{ brand.logo }}">{% endif %}{{ brand.fleet }}</div>{% else %}<div></div>{% endif %}
+  <div class="ai">{% if brand.avatar %}<img src="{{ brand.avatar }}">{% endif %}{{ brand.ai }} · {{ label }}</div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro waves(brand) %}
+{% if brand %}
+<svg class="shore-waves" viewBox="0 0 720 70" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="wv" x1="0" x2="1">
+      <stop offset="0" stop-color="#8fdcff" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#8fdcff" stop-opacity=".55"/>
+      <stop offset=".7" stop-color="#b8a6ff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#b8a6ff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 44 C 90 30, 180 58, 270 44 S 450 30, 540 44 S 660 56, 720 42" fill="none" stroke="url(#wv)" stroke-width="1.4"/>
+  <path d="M0 54 C 110 42, 200 66, 320 52 S 520 40, 600 54 S 690 62, 720 52" fill="none" stroke="url(#wv)" stroke-width="1" opacity=".7"/>
+  <path d="M0 63 C 130 55, 240 70, 360 61 S 560 54, 720 62" fill="none" stroke="url(#wv)" stroke-width=".8" opacity=".5"/>
+</svg>
+{% endif %}
+{% endmacro %}
+
+{# 星蝶：两对翅膀的简单剪影，发光 #}
+{% macro butterfly(x, y, size=22, rotate=0, color="#8fdcff", opacity=0.9) %}
+<svg class="butterfly" style="left: {{ x }}px; top: {{ y }}px; width: {{ size }}px; height: {{ size }}px; transform: rotate({{ rotate }}deg); opacity: {{ opacity }}" viewBox="0 0 40 40">
+  <path d="M20 20 C 12 6, 2 8, 4 16 C 5 21, 12 22, 20 20 Z" fill="{{ color }}" opacity=".85"/>
+  <path d="M20 20 C 28 6, 38 8, 36 16 C 35 21, 28 22, 20 20 Z" fill="{{ color }}" opacity=".85"/>
+  <path d="M20 21 C 14 26, 8 33, 13 34 C 17 35, 19 28, 20 21 Z" fill="{{ color }}" opacity=".6"/>
+  <path d="M20 21 C 26 26, 32 33, 27 34 C 23 35, 21 28, 20 21 Z" fill="{{ color }}" opacity=".6"/>
+  <rect x="19.3" y="14" width="1.4" height="14" rx=".7" fill="#ffffff" opacity=".9"/>
+</svg>
+{% endmacro %}
+
+{# 守岸人 PV 里截出的蝴蝶（brand.butterflies 为 data URI 列表）；没有图片时退回 SVG 剪影 #}
+{% macro butterflies(brand) %}
+{% if brand and brand.butterflies %}
+<img class="butterfly" src="{{ brand.butterflies[0] }}" style="left: 560px; top: 70px; width: 96px; transform: rotate(14deg)">
+<img class="butterfly" src="{{ brand.butterflies[1] }}" style="left: 646px; top: 132px; width: 52px; transform: rotate(-16deg); opacity: .85">
+<img class="butterfly" src="{{ brand.butterflies[2] }}" style="left: 520px; top: 168px; width: 34px; transform: rotate(24deg); opacity: .7">
+{% elif brand %}
+{{ butterfly(612, 96, 26, 18) }}
+{{ butterfly(652, 132, 16, -12, "#b8a6ff", 0.8) }}
+{{ butterfly(586, 150, 12, 30, "#e8c98c", 0.7) }}
+{% endif %}
+{% endmacro %}
+
+{% macro signature(brand) %}
+{% if brand %}<span class="signature">{% if brand.fleet %}{% if brand.logo %}<img src="{{ brand.logo }}">{% endif %}{{ brand.fleet }} · {% elif brand.avatar %}<img src="{{ brand.avatar }}">{% endif %}{{ brand.ai }}{% if brand.butterflies %}<img class="rest" src="{{ brand.butterflies[1] }}">{% endif %}</span>{% endif %}
+{% endmacro %}
+
+{# 没有大图的卡片顶部的品牌栏，带一只小蝴蝶 #}
+{% macro strip(brand, label) %}
+{% if brand %}
+<div class="brand-strip">
+  {{ brand_bar(brand, label) }}
+  {% if brand.butterflies %}<img class="butterfly" src="{{ brand.butterflies[2] }}" style="left: 338px; width: 40px; opacity: .8; transform: rotate(12deg)">{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

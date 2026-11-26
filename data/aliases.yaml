@@ -1,0 +1,86 @@
+# 舰队自定义别名：群友习惯的叫法 → 实际搜索用的名称（中英文均可）
+# 别名需要和群友输入完全一致（忽略大小写、空格和标点）才会生效。
+# 只需要收录官方译名里搜不到的叫法：官方译名里本来就有的词（北极星、锤头、泰坦、短剑……）直接就能搜到，
+# 而且会列出全部型号让群友选；在这里加别名反而会跳过候选列表，只给一个型号。
+# 修改后重启机器人，或等每天 05:17 的定时刷新生效。
+
+ships:
+  # ---- 德雷克 ----
+  毛毛虫: Caterpillar
+  卡特: Caterpillar
+  cat: Caterpillar
+  黑刀: Drake Cutlass Black
+  cutty: Drake Cutlass Black
+  红刀: Drake Cutlass Red
+  蓝刀: Drake Cutlass Blue
+  钢刀: Drake Cutlass Steel
+
+  # ---- 铁砧 ----
+  卡拉克: Anvil Carrack
+  卡拉克号: Anvil Carrack
+  小黄蜂: Anvil F7C Hornet Mk I
+  超黄: Anvil F7C-M Super Hornet Mk II
+  超级黄蜂: Anvil F7C-M Super Hornet Mk II
+  超级大黄蜂: Anvil F7C-M Super Hornet Mk II
+  军黄: Anvil F7A Hornet Mk II
+  乌龟: Anvil Terrapin
+  小双鱼: Anvil C8 Pisces
+
+  # ---- 圣盾 ----
+  hammy: Aegis Hammerhead
+
+  # ---- 十字军 ----
+  大力神: Hercules
+  水星: Crusader Mercury Star Runner
+  msr: Crusader Mercury Star Runner
+  黑战神: Ares Star Fighter Inferno
+  地狱火: Ares Star Fighter Inferno
+  白战神: Ares Star Fighter Ion
+  离子光: Ares Star Fighter Ion
+
+  # ---- RSI ----
+  康妮: RSI Constellation Mk IV Andromeda
+  connie: RSI Constellation Mk IV Andromeda
+  蝎子: RSI Scorpius
+  牢北: RSI Polaris
+
+  # ---- 概念船 ----
+  黑海妖: Kraken
+  白海妖: Kraken Privateer
+
+  # ---- 武藏 ----
+  星枪: MISC Starlancer MAX
+  加油船: MISC Starfarer
+  油船: MISC Starfarer
+  民油: MISC Starfarer
+  军油: MISC Starfarer Gemini
+  矿车: MISC Prospector
+  小矿车: MISC Prospector
+  prospie: MISC Prospector
+  prospy: MISC Prospector
+  c轮: MISC Hull C
+  # 货轮系列：群友常说「货C」「货船B」「D轮」（大小写、空格都不影响）
+  货A: MISC Hull A
+  货船A: MISC Hull A
+  a轮: MISC Hull A
+  货B: MISC Hull B
+  货船B: MISC Hull B
+  b轮: MISC Hull B
+  货C: MISC Hull C
+  货船C: MISC Hull C
+  货D: Hull D
+  货船D: Hull D
+  d轮: Hull D
+  货E: Hull E
+  货船E: Hull E
+  e轮: Hull E
+
+  # ---- 南船座 / 起源 / 奥波亚 ----
+  大矿车: Argo MOLE
+  八九零: Origin 890 Jump
+  诺克斯: Aopoa Nox
+
+items: {}
+
+commodities:
+  量子: Quantainium

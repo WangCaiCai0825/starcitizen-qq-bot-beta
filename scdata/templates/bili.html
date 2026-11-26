@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  /* B 站风格的分享整合图：白底、B 站粉，不用舰队主题 */
+  :root { --pink: #fb7299; --blue: #00aeec; --text: #18191c; --sub: #61666d; --muted: #9499a0; --line: #e3e5e7; --soft: #f6f7f8; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { width: 720px; background: #fff; color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px 14px; }
+  .logo { color: var(--pink); font-size: 26px; font-weight: 800; letter-spacing: .5px; font-style: italic; }
+  .top .tag { color: var(--muted); font-size: 14px; }
+  .cover { position: relative; margin: 0 24px; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 10;
+    background: var(--soft) center / cover no-repeat; }
+  .cover .duration { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 6px;
+    background: rgba(0,0,0,.6); color: #fff; font-size: 15px; font-weight: 600; }
+  .content { padding: 16px 24px 22px; }
+  h1 { font-size: 24px; line-height: 1.4; font-weight: 700; word-break: break-all; }
+  .up { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--sub); font-size: 16px; }
+  .up img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+  .up .cat { color: var(--muted); font-size: 14px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .stat { padding: 4px 12px; border-radius: 999px; background: var(--soft); color: var(--sub); font-size: 14px; }
+  .section { margin-top: 18px; font-size: 15px; color: var(--muted); font-weight: 600; }
+  .danmaku { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .dm { padding: 6px 12px; border-radius: 8px; background: #fff0f5; color: #d6487a; font-size: 15px; }
+  .dm small { color: #e78aa9; margin-left: 6px; }
+  .say { display: flex; gap: 12px; align-items: flex-start; margin-top: 18px; }
+  .say img { width: 50px; height: 50px; border-radius: 50%; flex: none; object-fit: cover; border: 2px solid #ffd3e1; }
+  .say .bubble { background: var(--soft); border-radius: 4px 14px 14px 14px; padding: 10px 14px; font-size: 17px; line-height: 1.6; }
+  .say .who { font-size: 13px; color: var(--pink); margin-bottom: 2px; font-weight: 600; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px;
+    padding-top: 16px; border-top: 1px solid var(--line); }
+  .foot .bv { color: var(--sub); font-size: 15px; line-height: 1.7; }
+  .foot .bv b { color: var(--text); font-size: 18px; }
+  .foot .bv .hint { color: var(--muted); font-size: 13px; }
+  .qr { width: 112px; height: 112px; flex: none; border-radius: 8px; border: 1px solid var(--line); padding: 4px; background: #fff; }
+</style>
+</head>
+<body>
+  <div class="top"><span class="logo">bilibili</span><span class="tag">视频分享</span></div>
+  <div class="cover" style="{% if cover %}background-image: url('{{ cover }}'){% endif %}">
+    {% if duration %}<span class="duration">{{ duration }}</span>{% endif %}
+  </div>
+  <div class="content">
+    <h1>{{ title }}</h1>
+    <div class="up">
+      {% if face %}<img src="{{ face }}">{% endif %}
+      <span>{{ up or "-" }}</span>{% if category %}<span class="cat">· {{ category }}</span>{% endif %}
+    </div>
+    <div class="stats">{% for s in stats %}<span class="stat">{{ s }}</span>{% endfor %}</div>
+    {% if danmaku %}
+    <div class="section">弹幕都在刷</div>
+    <div class="danmaku">{% for text, count in danmaku %}<span class="dm">{{ text }}<small>×{{ count }}</small></span>{% endfor %}</div>
+    {% endif %}
+    {% if comment %}
+    <div class="say">
+      {% if avatar %}<img src="{{ avatar }}">{% endif %}
+      <div class="bubble"><div class="who">{{ speaker }} 分享</div>{{ comment }}</div>
+    </div>
+    {% endif %}
+    <div class="foot">
+      <div class="bv"><b>{{ bvid }}</b><br>{{ url }}<br><span class="hint">扫码或在 B 站搜索 BV 号观看</span></div>
+      {% if qr %}<img class="qr" src="{{ qr }}">{% endif %}
+    </div>
+  </div>
+</body>
+</html>

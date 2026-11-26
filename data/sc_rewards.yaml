@@ -1,0 +1,64 @@
+# /邀请奖励 和 /礼宾 用的数据。改完重启机器人生效。
+# 每档最后一项是 Wiki 上的配图文件名（starcitizen.tools 的 File:…），卡片会自动下载缩略图。
+# 来源：Star Citizen Wiki（starcitizen.tools）的 Referral program 和 Concierge 页面；以 RSI 官网为准。
+
+referral:
+  updated: "2026-08-01"
+  source: "starcitizen.tools/Referral_program"
+  # 被邀请的新玩家能拿到什么、怎样才算成功邀请一个人
+  rules:
+    - "新玩家注册时填你的邀请码，可以拿到额外的 UEC（2025 年改版后为 50,000 UEC，以官网为准）"
+    - "新玩家买了游戏包、并且在官网累计消费满 40 美元，才算成功邀请 1 人"
+    - "忘了填邀请码的话，注册后 24 小时内还能补填"
+  tiers:
+    - [1, "GCD-Army 全套护甲（内衬、背包、头盔、手臂、腿甲、胸甲）", "Referral_Armor_21_9.jpg"]
+    - [2, "Quartz「GCD-Army」冲锋枪", "Volt_SMG_Energy_01_UEE01.jpg"]
+    - [3, "短剑 Gladius「邓利维」模型", "Referral_Gladius_Statue.jpg"]
+    - [4, "脉冲 Pulse 摩托 +「GCD-Army」涂装", "Referral_Pulse.jpg"]
+    - [5, "Parallax「GCD-Army」能量突击步枪", "Volt_Rifle_Energy_01_UEE01.jpg"]
+    - [6, "阿奇博尔德·赫斯顿 手办", "Referral_Statue_Hurston.jpg"]
+    - [7, "弧光公司齿轮球复制品", "Referral_Flair_Arccorp_statue.jpg"]
+    - [8, "Stormwal 雕塑复制品", "Referral_Flair_Orison_statue.jpg"]
+    - [9, "Wally's 酒吧全息复制品", "Referral_Flair_Newbabbage_statue.jpg"]
+    - [10, "Big Benny's「经典」自动售货机", "Referral_Flair_BigBennys.jpg"]
+    - [15, "星人之魂雕像", "Player_Deco_Statue_Stand_NavyPilot_21_9.jpg"]
+    - [25, "帝国之敌雕像", "Player_Deco_Statue_Stand_Vanduul_21_9.jpg"]
+    - [42, "短剑 Gladius「邓利维」（可驾驶）", "Referral_Gladius_Paint_Squadron.jpg"]
+    - [50, "R.A.P.T.O.R", "R.A.P.T.O.R_sweeping_waste_front_-_Cropped.jpg"]
+    - [75, "风暴 Storm +「GCD-Army」涂装", "Referral_Storm_Paint_UEE.jpg"]
+    - [100, "自由枪骑兵 MAX + 4 款涂装", "Referral_Freelancer_Group.jpg"]
+    - [200, "Esperia 毒刺 Stinger", "Stinger_landed_in_cave_hanger_with_pilot_looking_at_it.jpg"]
+    - [500, "缴获的 Vanduul 镰刀 Scythe", "Scythe_x2_flying_by_desert_world.jpg"]
+    - [1042, "伊德里斯-M Idris-M", "Idris_M_flying_over_world_-_cropped.jpg"]
+
+  # 旧版奖励（2025-07-02 改版前的军衔制）：改版前成功邀请过至少 1 人的玩家保留这一套，之后的新邀请两套同时计数
+  # [邀请人数, 英文军衔, 中文军衔, 奖励]
+  legacy_since: "2025-07-02"
+  legacy:
+    - [1, "Recruiter", "招募官", "Klaus & Werner CF-227「獾」连发炮 + UEE 徽章", "Badger_and_Badges.png"]
+    - [3, "Private", "列兵", "2 个 Flashfire S2 万向架 + 2 门 CF-117「斗牛犬」连发炮", "Gimbals_and_Guns.png"]
+    - [5, "Corporal", "下士", "Greycat PTV（终身保险）+ 推荐计划鱼缸", "SurfAndTurf.jpg"]
+    - [10, "Sergeant", "中士", "短剑 Gladius（终身保险）+ Takuetsu 金色展示柜", "GladiusAndGold.jpg"]
+    - [25, "Lieutenant", "中尉", "竞技场竞速包：15,000 UEC、350r、M50、野马 Gamma", "Arena_Commander_Racing_Package.png"]
+    - [42, "Captain", "上尉", "竞技场战斗包：30,000 UEC、弯刀黑、F7C 大黄蜂、复仇者、Aurora LN", "Arena_Commander_Combat_Package.png"]
+    - [75, "Major", "少校", "剃刀 Razor（终身保险）", "Razor_in_space_-_Isometric.jpg"]
+    - [100, "Lt. Colonel", "中校", "Esperia 刀锋 Blade（终身保险）", "Blade.jpg"]
+    - [200, "Colonel", "上校", "Esperia 长戟 Glaive（终身保险）", "Vanduul_glaive_viz3.jpg"]
+    - [500, "Brigadier General", "准将", "铁砧 Terrapin + 飓风 Hurricane（终身保险）", "Anvil_Ship_Package.png"]
+    - [1042, "Major General", "少将", "百万英里高空俱乐部", "MMHC.png"]
+    - [2017, "Lt. General", "中将", "标枪 Javelin（终身保险）", "Invictus-2951-Javelin-War-Hammer-flyby-everus.jpg"]
+
+concierge:
+  updated: "2026-10-19"
+  source: "starcitizen.tools/Concierge"
+  rules:
+    - "按在 RSI 官网的累计消费金额（美元）升级，达到后自动加入礼宾（Chairman's Club）"
+    - "礼宾可以提前买限定活动票和礼宾专属商品，有优先客服"
+  # [门槛美元, 英文称号, 中文称号, 奖励]
+  tiers:
+    - [1000, "High Admiral", "海军上将", "专属商店与活动优先、优先客服；Jacopo 礼帽和单片眼镜、Radegast 2947 限定威士忌、Arclight「行政版」手枪（镀金）、原声带样本", "Arclight_II_-_Executive_-_InGame_CutOut_-_Mesh_BG.jpg"]
+    - [2500, "Grand Admiral", "舰队上将", "Arrowhead「行政版」狙击步枪（镀金）", "Arrowhead_-_Executive_-_InGame_Cutout_-_Mesh_BG.jpg"]
+    - [5000, "Space Marshal", "太空元帅", "RSI Venture 探险服「行政版」（镀金）", "Venture_ExecutiveSet.png"]
+    - [10000, "Wing Commander", "联队长", "F8C 闪电 + Shock Wave 涂装", "F8C_Shockwave_in_space_-_Isometric.jpg"]
+    - [15000, "Praetorian", "禁卫官", "F8C 闪电「行政版」（镀金）+ 2 把 Havoc 霰弹枪「鲨鱼嘴」", "F8-C_Executive_Edition_-_Front.png"]
+    - [25000, "Legatus Navium", "舰队统帅", "600i「行政版」（镀金）", "600i_Executive_in_space_-_Isometric.jpg"]

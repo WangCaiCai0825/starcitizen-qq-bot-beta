@@ -1,0 +1,52 @@
+[project]
+name = "sc-fleet-bot"
+version = "0.1.0"
+description = "星际公民舰队 QQ 群机器人（NoneBot2）"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "nonebot2[fastapi]>=2.4.0",
+    "nonebot-adapter-onebot>=2.4.0",
+    "nonebot-adapter-qq>=1.7.3",
+    "nonebot-plugin-apscheduler>=0.5.0",
+    "httpx>=0.27",
+    "beautifulsoup4>=4.12",
+    "pypinyin>=0.53",
+    "rapidfuzz>=3.0",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "playwright>=1.50",
+    "segno>=1.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "respx>=0.21", "nonebug>=0.4"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["scdata", "scdata.sources"]
+
+[tool.setuptools.package-data]
+scdata = ["templates/*.html", "templates/*.css"]
+
+[tool.nonebot]
+plugin_dirs = ["src/plugins"]
+builtin_plugins = []
+
+[tool.nonebot.adapters]
+nonebot-adapter-onebot = [
+    { name = "OneBot V11", module_name = "nonebot.adapters.onebot.v11" },
+]
+
+[tool.nonebot.plugins]
+nonebot-plugin-apscheduler = ["nonebot_plugin_apscheduler"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

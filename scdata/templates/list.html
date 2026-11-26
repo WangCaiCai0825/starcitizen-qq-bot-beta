@@ -1,0 +1,62 @@
+<!doctype html>
+{% import '_brand.html' as deco %}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+{% include '_theme.css' %}
+  .header { padding: 26px 28px 18px; background: linear-gradient(135deg, #12284a 0%, #0b1220 70%); border-bottom: 1px solid var(--line); }
+  .header h1 { font-size: 32px; font-weight: 700; }
+  .header p { color: var(--muted); font-size: 15px; margin-top: 6px; }
+  .content { padding: 4px 22px 22px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 9px 10px; border-bottom: 1px solid var(--line); background: #0f1728; }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 15px; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  .name { font-weight: 600; }
+  .en { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
+  .tags { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .price { color: var(--accent); font-weight: 600; }
+  .none { color: var(--muted); }
+  .header h1 .page { font-size: 22px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  h2 .count { font-weight: 400; font-size: 14px; }
+{% if brand %}
+{% include '_shore.css' %}
+  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
+{% endif %}
+</style>
+</head>
+<body>
+  {{ deco.strip(brand, "装备清单") }}
+  <div class="header">
+    <h1>{{ title }}清单{% if group_label %} · {{ group_label }}{% endif %}{% if pages > 1 %}<span class="page">（{{ page }}/{{ pages }}）</span>{% endif %}</h1>
+    <p>共 {{ total }} 种 · {{ order_note }} · 价格为游戏内最低售价（aUEC）</p>
+  </div>
+  <div class="content">
+    {% for label, group_rows in groups %}
+    <h2>{{ label }} <span class="count">{{ group_rows|length }} 种</span></h2>
+    <table>
+      <tr>
+        <th>名称</th><th>{{ tag_label }}</th>
+        {% for label in stat_labels %}<th class="num">{{ label }}</th>{% endfor %}
+        <th class="num">最低价</th>
+      </tr>
+      {% for r in group_rows %}
+      <tr>
+        <td><span class="name">{{ r.name }}</span>{% if r.en %}<span class="en">{{ r.en }}</span>{% endif %}</td>
+        <td class="tags">{{ r.tags }}</td>
+        {% for s in r.stats %}<td class="num">{{ s }}</td>{% endfor %}
+        <td class="num {% if r.price == '-' %}none{% else %}price{% endif %}">{{ r.price }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endfor %}
+    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX　「-」表示暂无售卖记录</div>{% endif %}
+    <div class="footer">
+      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki · UEX　「-」表示暂无售卖记录{% endif %}</span>
+      <span>{% if generated_at %}生成于 {{ generated_at }}{% else %}{{ command }}{% endif %}</span>
+    </div>
+  </div>
+</body>
+</html>

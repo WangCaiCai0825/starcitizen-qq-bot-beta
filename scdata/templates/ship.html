@@ -1,0 +1,194 @@
+<!doctype html>
+{% import '_brand.html' as deco %}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+{% include '_theme.css' %}
+  .hero { position: relative; height: 300px; background: #050913 center / cover no-repeat; }
+  .hero::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(11,18,32,0) 35%, rgba(11,18,32,0.75) 70%, var(--bg) 100%);
+  }
+  .title { position: absolute; left: 28px; right: 28px; bottom: 18px; z-index: 1; }
+  .title h1 { font-size: 40px; font-weight: 700; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .title .en { font-size: 20px; color: #c9d6ea; margin-top: 2px; }
+  .title .manu { font-size: 16px; color: var(--muted); margin-top: 4px; }
+  .content { padding: 4px 28px 24px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 18px; }
+  .tag { padding: 4px 12px; border-radius: 999px; background: rgba(92,200,255,.12); color: var(--accent); font-size: 15px; }
+  .tag.status { background: rgba(74,222,128,.12); color: var(--high); }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+  .fact { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .fact .k { font-size: 14px; color: var(--muted); }
+  .fact .v { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .bar { display: grid; grid-template-columns: 96px 1fr 150px; align-items: center; gap: 12px; margin: 9px 0; }
+  .bar .label { color: var(--muted); font-size: 16px; }
+  .track { position: relative; height: 12px; background: #1b2740; border-radius: 6px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; }
+  .fill.high { background: var(--high); }
+  .fill.mid { background: var(--mid); }
+  .fill.low { background: var(--low); }
+  .bar .value { font-size: 16px; text-align: right; }
+  .bar .value .cmp { display: block; font-size: 12px; color: var(--muted); }
+  .arms { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px; }
+  .arm { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .arm:last-child { border-bottom: none; }
+  .arm-title { color: var(--accent); font-weight: 600; font-size: 16px; padding-top: 2px; white-space: pre-line; }
+  .weapon { font-size: 16px; line-height: 1.7; }
+  .weapon .count { display: inline-block; min-width: 38px; color: var(--muted); }
+  .weapon .size { display: inline-block; min-width: 34px; margin-right: 8px; padding: 0 6px; border-radius: 6px;
+    background: rgba(92,200,255,.12); color: var(--accent); font-size: 14px; text-align: center; }
+  .places { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 16px; }
+  .place { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .place:last-child { border-bottom: none; }
+  .place .price { font-weight: 700; color: var(--accent); }
+  .place .where { color: var(--muted); font-size: 14px; }
+  .empty { color: var(--muted); padding: 8px 0; font-size: 15px; }
+  .grade { margin-left: 10px; color: var(--muted); font-size: 14px; }
+  .story { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .story p { font-size: 16px; line-height: 1.8; color: #cfd9ea; text-indent: 2em; }
+  .story p + p { margin-top: 8px; }
+  .tag.concept { background: rgba(251,191,36,.14); color: #fbbf24; }
+  .notice { background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.35); border-radius: 12px;
+    padding: 12px 16px; color: #e8dcc0; font-size: 15px; line-height: 1.7; }
+  .loaners { display: flex; flex-wrap: wrap; gap: 8px; }
+  .loaner { padding: 6px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 15px; }
+{% if brand %}
+{% include '_shore.css' %}
+  .hero::after { background: linear-gradient(180deg, rgba(6,10,23,0) 30%, rgba(6,10,23,.7) 68%, var(--bg) 100%); }
+  .title h1 { color: #fff; text-shadow: 0 0 18px rgba(143,220,255,.45), 0 2px 8px rgba(0,0,0,.7); }
+  .title .en { color: #cfe3ff; }
+  .title .manu { color: var(--gold); letter-spacing: 1px; }
+  .title { z-index: 3; }
+  .tag { background: rgba(184,166,255,.12); color: #d8ceff; border: 1px solid rgba(184,166,255,.25); }
+  .tag.status { background: rgba(111,227,198,.12); color: var(--high); border-color: rgba(111,227,198,.3); }
+  .fact .v { color: #fff; }
+  .fact .k { color: var(--gold); opacity: .85; }
+  .arm-title { color: var(--gold); }
+  .weapon .size { background: rgba(143,220,255,.12); }
+  .place .price { color: var(--gold); }
+{% endif %}
+</style>
+</head>
+<body>
+  <div class="hero" {% if image %}style="background-image: url('{{ image }}')"{% endif %}>
+    {{ deco.brand_bar(brand, "舰船档案") }}
+    {{ deco.butterflies(brand) }}
+    {{ deco.waves(brand) }}
+    <div class="title">
+      <h1>{{ zh_name or en_name }}</h1>
+      {% if zh_name %}<div class="en">{{ en_name }}</div>{% endif %}
+      {% if manufacturer %}<div class="manu">{{ manufacturer }}</div>{% endif %}
+    </div>
+  </div>
+  <div class="content">
+    <div class="tags">
+      {% for t in tags %}<span class="tag">{{ t }}</span>{% endfor %}
+      {% if status %}<span class="tag {% if concept %}concept{% else %}status{% endif %}">{{ status }}</span>{% endif %}
+    </div>
+
+    <div class="facts">
+      {% for k, v in facts %}<div class="fact"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>{% endfor %}
+    </div>
+
+    {% if npc %}
+    <div class="notice">这是 NPC 舰船，玩家买不到也开不了，游戏数据里没有完整的性能和武器。以上规格来自 starcitizen.tools 维基。{% if seen %}<br>出现在：{{ seen }}{% endif %}</div>
+    {% elif concept %}
+    <div class="notice">这艘船还没有进入游戏，没有游戏内的性能和售价数据。以下规格{% if concept_armament or concept_components %}、武器和组件{% endif %}是官网舰船矩阵公布的设计数据，上线前可能调整。</div>
+
+    {% for block_title, groups in [("设计武器配置", concept_armament), ("设计组件", concept_components)] %}
+    {% if groups %}
+    <h2>{{ block_title }} <small>官网舰船矩阵</small></h2>
+    <div class="arms">
+      {% for g in groups %}
+      <div class="arm">
+        <div class="arm-title">{{ g.title }}</div>
+        <div class="arm-list">
+          {% for w in g.weapons %}
+          <div class="weapon"><span class="count">{{ w.count }} ×</span>{% if w.size_label %}<span class="size">{{ w.size_label }}</span>{% endif %}{{ w.name }}</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endfor %}
+
+    {% if loaners %}
+    <h2>借用船 <small>购买后在上线前可以先开这些船</small></h2>
+    <div class="loaners">
+      {% for name in loaners %}<span class="loaner">{{ name }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% else %}
+    <h2>性能 <small>按同尺寸飞船排名，越长越靠前</small></h2>
+    {% for b in bars %}
+    <div class="bar">
+      <div class="label">{{ b.label }}</div>
+      <div class="track"><div class="fill {{ b.level }}" style="width: {{ b.width }}%"></div></div>
+      <div class="value">{{ b.value }}{% if b.compare %}<span class="cmp">{{ b.compare }}</span>{% endif %}</div>
+    </div>
+    {% endfor %}
+
+    {% if armament %}
+    <h2>武器配置 {% if dps %}<small>{% for k, v in dps %}{{ k }} {{ v }}{% if not loop.last %}　{% endif %}{% endfor %}</small>{% endif %}</h2>
+    <div class="arms">
+      {% for g in armament %}
+      <div class="arm">
+        <div class="arm-title">{{ g.title }}</div>
+        <div class="arm-list">
+          {% for w in g.weapons %}
+          <div class="weapon"><span class="count">{{ w.count }} ×</span><span class="size">S{{ w.size }}</span>{{ w.name }}</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if components %}
+    <h2>出厂组件</h2>
+    <div class="arms">
+      {% for g in components %}
+      <div class="arm">
+        <div class="arm-title">{{ g.title }}</div>
+        <div class="arm-list">
+          {% for c in g.parts %}
+          <div class="weapon"><span class="count">{{ c.count }} ×</span><span class="size">S{{ c.size }}</span>{{ c.name }}{% if c.tags %}<span class="grade">{{ c.tags }}</span>{% endif %}</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>游戏内购买 <small>aUEC</small></h2>
+    <div class="places">
+      {% for p in buy %}
+      <div class="place"><div class="price">{{ p.price }}</div><div>{{ p.terminal }}<div class="where">{{ p.where }}</div></div></div>
+      {% else %}<div class="empty">暂无售卖记录</div>{% endfor %}
+    </div>
+
+    <h2>游戏内租赁 <small>aUEC / 天</small></h2>
+    <div class="places">
+      {% for p in rent %}
+      <div class="place"><div class="price">{{ p.price }}</div><div>{{ p.terminal }}<div class="where">{{ p.where }}</div></div></div>
+      {% else %}<div class="empty">暂无租赁记录</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if story %}
+    <h2>背景</h2>
+    <div class="story">
+      {% for para in story %}<p>{{ para }}</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="footer">
+      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}{% if npc %}数据：starcitizen.tools 维基{% elif concept %}数据：RSI 舰船矩阵（经 Star Citizen Wiki）{% else %}数据：Star Citizen Wiki · UEX{% endif %}　图片：starcitizen.tools{% endif %}</span>
+      <span>{% if brand %}Wiki · UEX · {% endif %}{{ version }}{% if version and generated_at %} · {% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
+    </div>
+  </div>
+</body>
+</html>

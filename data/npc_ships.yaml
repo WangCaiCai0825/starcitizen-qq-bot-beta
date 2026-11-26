@@ -1,0 +1,88 @@
+# NPC 舰船：玩家买不到、游戏数据里也没有完整规格的船（UEE 海军主力舰、剜度舰船）。
+# 规格来自 starcitizen.tools 维基；wiki 是维基页面标题，用来找配图。
+# 修改后重启机器人生效。
+
+ships:
+  - slug: bengal
+    wiki: Bengal
+    name: Bengal-class Carrier
+    zh: RSI 孟加拉级航母
+    aliases: [孟加拉, 孟加拉级, 孟加拉航母, Bengal]
+    manufacturer: Roberts Space Industries
+    tags: [主力舰, 舰队航母, UEE 海军]
+    crew: 476
+    size: [990]
+    seen: 《42 中队》；舰队周等活动中可在宇宙里看到（如 UEES 巴巴里号）
+    story: |
+      RSI 为 UEE 海军建造的舰队航母，可以搭载数个战斗机、轰炸机和支援机中队，通常是一支海军战斗舰队或特遣队的核心。
+      它的火力和护盾极其厚重，单艘小型飞船几乎不可能对它构成威胁。全长约 990 米。
+
+  - slug: retribution
+    wiki: Retribution
+    name: Retribution-class Dreadnought
+    zh: 惩戒级无畏舰
+    aliases: [惩戒, 惩戒级, 惩戒号, 惩戒者, 惩戒级无畏舰, Retribution]
+    manufacturer: UEE 海军（多家厂商联合建造）
+    tags: [主力舰, 无畏舰, UEE 海军]
+    size: [2700, 700, 400]
+    seen: 《42 中队》
+    story: |
+      UEE 为剜度战争建造的最大主力舰，由海军联合多家飞船厂商打造。目前已知只建成了一艘：UEES 惩戒号，在麦克阿瑟的海军船坞完工。
+      毕晓普上将把它视为海军对抗剜度王舰时缺少的那块拼图，舰上装备了多门贝林 130mm 主炮。
+
+  - slug: kingship
+    wiki: Kingship
+    name: Vanduul Kingship
+    zh: 剜度 王舰
+    aliases: [王舰, 剜度王舰, 剜度旗舰, Kingship]
+    manufacturer: 剜度（Vanduul）
+    tags: [主力舰, 无畏舰 / 舰队航母, 剜度]
+    crew: 1400
+    size: [3445, 1180, 670]
+    speed: [50, 900]
+    seen: 《42 中队》
+    story: |
+      剜度氏族的旗舰（这是 UEE 军方的代号），把无畏舰、舰队航母、指挥舰和突击运输舰集于一身。
+      这是人类已知最大的剜度舰船，据报告全长约 3445 米。
+
+  - slug: driller
+    wiki: Driller
+    name: Vanduul Driller
+    zh: 剜度 钻机
+    aliases: [钻机, 剜度钻机, 钻头, Driller]
+    manufacturer: 剜度（Vanduul）
+    tags: [主力舰, 护航航母 / 运兵舰, 剜度]
+    size: [2260, 710, 625]
+    speed: [60, 900]
+    seen: 《42 中队》
+    story: |
+      UEE 海军给一种剜度护航舰兼运兵舰起的代号，常跟随大型剜度氏族参与大规模劫掠。
+      解密的军方报告显示它有多座炮塔和强大的前射舰炮；它能在大气层内飞行，劫掠时会放下收割机采集资源。
+
+  - slug: void
+    wiki: Void
+    name: Vanduul Void
+    zh: 剜度 虚空
+    aliases: [虚空, 剜度虚空, 剜度轰炸机, Void]
+    manufacturer: 剜度（Vanduul）
+    tags: [大型, 重型轰炸机, 剜度]
+    size: [124, 90, 33]
+    speed: [85, 900]
+    seen: 《42 中队》
+    story: |
+      剜度重型轰炸机（UEE 代号），能发射大量导弹、鱼雷和登舰艇，火力很重却依然灵活，能躲开空间站炮塔。
+      2945 年两架虚空袭击奥伯龙 VI 附近的燃料站时首次被发现；船头可以射出一艘切割者登舰艇强行登船。
+
+  - slug: vanduul-blade
+    wiki: Blade
+    name: Vanduul Blade
+    zh: 剜度 刀锋（原版）
+    aliases: [剜度刀锋, 原版刀锋, Vanduul Blade]
+    manufacturer: 剜度（Vanduul）
+    tags: [小型, 轻型战斗机, 剜度]
+    crew: 1
+    size: [24, 20, 4.5]
+    seen: 《42 中队》；玩家能买到的是埃斯佩里亚复刻版（/船 刀锋）
+    story: |
+      剜度的舰载轻型战斗机（UEE 代号），机动性很强，常用来侦察和打第一波突击。
+      人类与它交手已有两百多年，是最早遇到、也最常见的剜度飞船之一；近十年来越来越多地被用来摧毁通讯阵列和预警系统。

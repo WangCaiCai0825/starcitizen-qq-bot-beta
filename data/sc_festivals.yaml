@@ -1,0 +1,117 @@
+# /节日 用的星际公民节日和活动。改完重启机器人生效。
+# 来源：Star Citizen Wiki（starcitizen.tools）各节日页面；中文名用游戏自带的简体中文翻译。
+#
+# when 的写法：
+#   fixed  - 每年固定日期：date: "02-11"（月-日）
+#   lunar  - 跟着现实的农历新年走（红色节日），日期见下面的 lunar_new_year
+#   window - 官方每年大概在这个时间办，具体日期看当年公告：start: "11-20"，end: "12-03"
+# 官方公布了当年的具体日期后，写在 dates 里（优先用这个），例如：
+#   dates: {2026: ["2026-11-20", "2026-12-03"]}
+# image 是 Wiki 上的配图文件名（File:…）
+# rsi 是官网 Comm-Link 公告标题里用的名字：查 /节日 时会去官网搜当年的公告，
+#   摘要里写了日期（如「July 29–August 10」）就自动用官方日期；这里手写了当年 dates 的以手写为准
+
+lunar_new_year: {2026: "02-17", 2027: "02-06", 2028: "01-26", 2029: "02-13", 2030: "02-03"}
+
+festivals:
+  - name: 星际航空航天博览会
+    en: Intergalactic Aerospace Expo（IAE）
+    desc: 一年一度的舰船博览会，每天轮换厂商展台，大部分船可以免费试飞
+    when: window
+    start: "11-14"
+    end: "11-27"
+    # 2956 年：官方公告 11 月 13 日 16:00 UTC 开幕、开到 27 日，北京时间就是 14 日 0 点开始
+    dates: {2026: ["2026-11-14", "2026-11-27"]}
+    rsi: Intergalactic Aerospace Expo
+    image: IAE-Logo.jpg
+
+  - name: 光灯节
+    en: Luminalia
+    desc: 人类和巴努人共同的冬季节日，互赠礼物，游戏里有节日涂装和礼物
+    when: window
+    start: "12-10"
+    end: "12-22"
+    rsi: Luminalia
+    image: Luminalia_Celebration_Logo.jpg
+
+  - name: 火红节
+    en: Red Festival
+    desc: UEE 庆祝地球农历新年的节日，发红包、上红色涂装
+    when: lunar
+    image: LNY_Envelopes_012021.jpg
+
+  - name: 科拉爱人节
+    en: Coramor
+    desc: UEE 的爱情节日，名字来自 25 世纪的一部电影，每年 2 月 11 日
+    when: fixed
+    date: "02-11"
+    image: Coramor_Hornet_and_Couple.jpg
+
+  - name: 幸运星节
+    en: Stella Fortuna
+    desc: 纪念人类殖民火星的节日，绿金配色和竞速主题，每年 3 月 15 日
+    when: fixed
+    date: "03-15"
+    image: Stella-Fortuna-2951-CIG-Promo.jpg
+
+  - name: 舰队周
+    en: Invictus Launch Week
+    desc: UEE 海军征兵周（舰队周），军用舰船展示和免费试飞
+    when: window
+    start: "05-15"
+    end: "05-27"
+    rsi: Invictus
+    image: Ilw-2953-logo.png
+
+  - name: 德雷克防务展
+    en: Drake DefenseCon
+    desc: 德雷克行星际的防务展，通常在舰队周前后
+    when: window
+    start: "05-14"
+    end: "05-27"
+    rsi: DefenseCon
+    image: DrakeExpo_logo.png
+
+  - name: 外星周
+    en: Alien Week
+    desc: 纪念人类第一次接触外星人，外星舰船特卖和试飞
+    when: window
+    start: "06-15"
+    end: "06-25"
+    rsi: Alien Week
+    image: Alien_Week_ships_flying_away_from_world_-_cropped.jpg
+
+  - name: 奠基节
+    en: Foundation Festival
+    desc: RSI 向导计划的公民活动，带新人、做志愿，免费试飞
+    when: window
+    start: "07-29"
+    end: "08-10"
+    dates: {2026: ["2026-07-29", "2026-08-10"]}
+    rsi: Foundation Festival
+    image: Foundation_Festival_-_Fleet_with_FF_Skins_flying_fast.jpg
+
+  - name: 舰船大对决
+    en: Ship Showdown
+    desc: 玩家投票选出最受欢迎的舰船，2956 年的冠军是英仙座
+    when: window
+    start: "08-20"
+    end: "09-10"
+    rsi: Ship Showdown
+    image: IAE2951-day10-bis-mpuv-01.jpg
+
+  - name: 公民控
+    en: CitizenCon
+    desc: CIG 一年一度的官方玩家大会，公布新内容（2956 年没有举办）
+    when: window
+    start: "10-10"
+    end: "10-11"
+    rsi: CitizenCon
+    image: CitizenCon_main_logo.png
+
+  - name: 瓦拉节
+    en: Day of the Vara
+    desc: UEE 纪念逝者的节日，类似万圣节，每年 10 月 27 日
+    when: fixed
+    date: "10-27"
+    image: Day_of_the_Vara_Galactapedia.png

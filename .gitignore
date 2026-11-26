@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# 本地配置（含 token）
+.env.dev
+.env.prod
+
+# 运行时缓存
+data/cache/
+
+# IDE
+.vscode/
+.idea/
+
+# 舰队集结数据库
+data/*.db
+
+# 本地游戏数据库（每天重建）
+data/game.db
+data/game.building
+
+# 舰团长给守岸人定下的规则（运行时数据）
+data/chat_rules.json
+data/chat_rules_*.json
+data/chat_state.json
+data/companion.json
+data/members.json
+exports/
+data/group_learning.json
+data/logs/
+.playwright-browsers/
+data/bili_cookies.json
+data/bili_login_qr.png
+data/bili_actions.json
+data/stickers/
+
+# 自动看护的运行状态
+data/health.json
+data/watchdog.pid
+data/watchdog.off
+data/bili_push.json
+data/*.bak-*
+data/autostart-result.txt
+data/news_push.json
+
+# 补丁中文总结缓存、NapCat 登录二维码
+data/patch_summaries.json
+data/napcat_qrcode.png
+# 导出的公开版（scripts/export_public.py）
+exports/

@@ -1,0 +1,49 @@
+<!doctype html>
+{% import '_brand.html' as deco %}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+{% include '_theme.css' %}
+{% include '_shore.css' %}
+  body { width: 720px; }
+  .say { display: grid; grid-template-columns: 210px 1fr; gap: 6px; align-items: center; padding: 20px 22px 6px 10px; }
+  /* 表情贴纸放在白底圆角框里，和原图一样 */
+  .chibi { width: 200px; height: auto; padding: 10px; background: #ffffff; border-radius: 22px;
+    border: 2px solid rgba(143,220,255,.55); box-shadow: 0 0 22px rgba(143,220,255,.25), 0 6px 18px rgba(0,0,0,.35); }
+  .bubble { position: relative; background: var(--panel); border: 1px solid rgba(143,220,255,.28); border-radius: 18px;
+    padding: 16px 20px; box-shadow: 0 0 26px rgba(120,130,255,.10); }
+  .bubble::before { content: ""; position: absolute; left: -11px; top: 46px; width: 20px; height: 20px;
+    background: var(--panel); border-left: 1px solid rgba(143,220,255,.28); border-bottom: 1px solid rgba(143,220,255,.28);
+    transform: rotate(45deg); }
+  .who { color: var(--gold); font-size: 13px; letter-spacing: 2px; }
+  .title { font-size: 22px; font-weight: 700; margin-top: 4px; color: #f4fbff; text-shadow: 0 0 12px rgba(143,220,255,.35); }
+  .line { font-size: 16px; color: #d8e2fb; line-height: 1.7; margin-top: 6px; }
+  .items { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .item { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px;
+    background: rgba(143,220,255,.07); border: 1px solid rgba(143,220,255,.12); font-size: 15px; }
+  .item .no { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: rgba(232,201,140,.18); color: var(--gold); font-weight: 700; font-size: 14px; }
+  .hint { margin-top: 10px; color: var(--accent); font-size: 14px; }
+  .foot { display: flex; justify-content: flex-end; padding: 8px 22px 14px; color: var(--muted); font-size: 12px; }
+  .foot .signature { font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="say" data-mood="{{ mood }}" data-title="{{ title }}">
+    {% if chibi %}<img class="chibi" src="{{ chibi }}">{% endif %}
+    <div class="bubble">
+      <div class="who">{{ brand.ai if brand else '舰载AI' }}</div>
+      <div class="title">{{ title }}</div>
+      {% for line in lines %}<div class="line">{{ line }}</div>{% endfor %}
+      {% if items %}
+      <div class="items">
+        {% for it in items %}<div class="item"><div class="no">{{ loop.index }}</div><div>{{ it }}</div></div>{% endfor %}
+      </div>
+      {% endif %}
+      {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+    </div>
+  </div>
+  <div class="foot">{% if brand %}{{ deco.signature(brand) }}{% endif %}</div>
+</body>
+</html>
