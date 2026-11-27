@@ -65,6 +65,41 @@ def test_who_reads_official_events():
     assert who.group_id(unknown_group) is None
 
 
+async def test_official_captain_hands_over_by_roster_number(app, monkeypatch, tmp_path):
+    from nonebot.adapters.onebot.v11 import Message, MessageSegment
+    from nonebot.adapters.qq import Bot
+    from nonebot.adapters.qq.config import BotInfo
+
+    from scdata.beacons import BeaconRequest, BeaconStore, Member
+    from src.plugins import sc_core, sc_fleet
+
+    captain = Member("OPENID-CAPTAIN", "原队长")
+    successor = Member("OPENID-SUCCESSOR", "接任者")
+    other = Member("OPENID-OTHER", "第三名")
+    event = qq_group_event(" /集结队长退出并移交 2", member=captain.user_id)
+    store = BeaconStore(tmp_path / "official-beacon.db")
+    monkeypatch.setattr(sc_core.config, "sc_official_primary", True)
+    monkeypatch.setattr(sc_fleet, "_store", store)
+
+    async def render(beacon, notice=None):
+        return beacon.creator.user_id.encode()
+
+    monkeypatch.setattr(sc_fleet, "beacon_card", render)
+    try:
+        beacon = store.create("100000001", captain, BeaconRequest("采矿", 4, ""))
+        beacon = store.join(beacon, successor).beacon
+        store.join(beacon, other)
+        async with app.test_matcher(sc_fleet.transfer_cmd) as ctx:
+            bot = ctx.create_bot(base=Bot, bot_info=BotInfo(id="test", secret=""))
+            ctx.receive_event(bot, event)
+            ctx.should_call_send(event, Message(MessageSegment.image(successor.user_id.encode())))
+        updated = store.get(beacon.id)
+        assert updated.is_active and updated.creator == successor
+        assert updated.everyone == [successor, other]
+    finally:
+        store.close()
+
+
 
 
 def test_fit_replies_only_trims_for_official_bot():

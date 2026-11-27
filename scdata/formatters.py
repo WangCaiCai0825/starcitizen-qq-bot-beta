@@ -320,22 +320,29 @@ def organization(o: Organization, show_links: bool) -> str:
     return "\n".join(lines)
 
 
+def beacon_roster(b: Beacon) -> list[str]:
+    names = [f"{i} 号 {member.name}" for i, member in enumerate(b.everyone, 1)]
+    names[0] += "（队长）"
+    return names
+
+
 def beacon_card(b: Beacon) -> str:
     joined = len(b.members)
     quota = f"招募 {b.size} 人（已报名 {joined}/{b.size}）" if b.size else f"人数不限（已报名 {joined} 人）"
-    lines = [f"【集结 #{b.id}】{b.kind}　{quota}", f"发起人：{b.creator.name}"]
+    lines = [f"【集结 #{b.id}】{b.kind}　{quota}"]
     if b.note:
         lines.append(f"说明：{b.note}")
     lines.append(f"开始时间：{when_text(b.start_at) if b.start_at else '未定，人齐就出发'}")
-    if b.members:
-        lines.append("已报名：" + "、".join(m.name for m in b.members))
+    lines.append("队员：" + "、".join(beacon_roster(b)))
     if b.waitlist:
-        lines.append("候补：" + "、".join(f"{i}. {m.name}" for i, m in enumerate(b.waitlist, 1)))
+        lines.append("候补：" + "、".join(f"候补 {i} · {m.name}" for i, m in enumerate(b.waitlist, 1)))
     if b.status == "full":
         lines.append(f"✅ 已满员，再报名会进候补：/加入 {b.id}")
     else:
         lines.append(f"报名：/加入 {b.id}　退出：/退出 {b.id}")
     lines.append(f"结束：/结束 {b.id}")
+    if b.members:
+        lines.append(f"队长移交并退出：/集结队长退出并移交 #{b.id} <队员编号>")
     return "\n".join(lines)
 
 
@@ -348,8 +355,8 @@ def beacon_list(beacons: Sequence[Beacon]) -> str:
         note = f"　{b.note[:20]}" if b.note else ""
         start = f"　{when_text(b.start_at)}" if b.start_at else ""
         wait = f" +{len(b.waitlist)} 候补" if b.waitlist else ""
-        lines.append(f"#{b.id} {b.kind}（{quota}{wait}）发起人 {b.creator.name}{start}{note}")
-    lines.append("报名：/加入 <编号>")
+        lines.append(f"#{b.id} {b.kind}（{quota}{wait}）队长 {b.creator.name}{start}{note}")
+    lines.append("报名：/加入 <集结编号>　查看队员：/集结名单 #集结编号")
     return "\n".join(lines)
 
 

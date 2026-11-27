@@ -12,7 +12,7 @@ from typing import Any
 
 from .beacons import FULL, TZ, Beacon, when_text
 from .cards import _env
-from .formatters import num
+from .formatters import beacon_roster, num
 from .places import place_zh
 from .service import CommodityRef
 from .sources.rsi_status import ServerStatus
@@ -427,7 +427,6 @@ def routes_context(ref: CommodityRef, rows: Sequence[dict[str, Any]], limit: int
 def beacon_context(b: Beacon, notice: str | None = None) -> dict[str, Any]:
     joined = len(b.members)
     full = b.status == FULL
-    members = [m.name for m in b.members]
     open_slots = max(0, (b.size or 0) - joined)
     quota = f"{joined} / {b.size}" if b.size else f"{joined} 人（不限）"
     facts = [_fact("已报名", quota), _fact("开始时间", when_text(b.start_at) if b.start_at else "未定，人齐就出发")]
@@ -435,20 +434,21 @@ def beacon_context(b: Beacon, notice: str | None = None) -> dict[str, Any]:
         facts.append(_fact("候补", f"{len(b.waitlist)} 人"))
     sections = [{
         "title": "队员", "kind": "chips", "placeholder": "空位",
-        "entries": [f"👑 {b.creator.name}"] + members + ["空位"] * open_slots,
+        "entries": beacon_roster(b) + ["空位"] * open_slots,
         "hint": (f"已满员，再报名会进候补：/加入 {b.id}" if full else f"报名：/加入 {b.id}　退出：/退出 {b.id}")
         + f"　结束：/结束 {b.id}",
     }]
+    if b.members:
+        sections[0]["hint"] += f"　队长移交并退出：/集结队长退出并移交 #{b.id} <队员编号>"
     if b.waitlist:
         sections.append({
             "title": "候补", "kind": "chips", "placeholder": "",
-            "entries": [f"{i}. {m.name}" for i, m in enumerate(b.waitlist, 1)],
+            "entries": [f"候补 {i} · {m.name}" for i, m in enumerate(b.waitlist, 1)],
             "hint": "有人退出时按顺序自动转正",
         })
     return {
         "title": f"集结 #{b.id} · {b.kind}",
         "subtitle": b.note or None,
-        "caption": f"发起人：{b.creator.name}",
         "tags": [{"text": "已满员", "level": "good"} if full else {"text": "招募中", "level": "warn"}],
         "facts": facts,
         "sections": sections,
@@ -475,9 +475,9 @@ def beacon_list_context(beacons: Sequence[Beacon], group_names: dict[str, str] |
         if group_names is not None:
             row.insert(1, _cell(group_names.get(b.group_id) or b.group_id))
         rows.append(row)
-    headers = ["编号", "类型", "发起人", "人数", "开始"]
+    headers = ["编号", "类型", "队长", "已报名", "开始"]
     num = [3, 4]
-    hint = "报名：/加入 <编号>　发起：/集结 <类型> [人数] [时间] [说明]"
+    hint = "报名：/加入 <集结编号>　查看队员：/集结名单 #集结编号　发起：/集结 <类型> [人数] [时间] [说明]"
     if group_names is not None:
         headers.insert(1, "群")
         num = [4, 5]

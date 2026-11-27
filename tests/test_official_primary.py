@@ -3,7 +3,7 @@
 import pytest
 from nonebot.adapters.onebot.v11 import Bot as OneBot
 from nonebot.adapters.qq import Bot as QQBot
-from nonebot.adapters.qq import GroupAtMessageCreateEvent
+from nonebot.adapters.qq import GroupAtMessageCreateEvent, GroupMemberAddEvent
 
 
 @pytest.fixture
@@ -76,7 +76,23 @@ async def test_push_tries_official_first_then_napcat(primary, monkeypatch: pytes
     assert len(official2.sent) == 1 and napcat2.sent == []  # 官方机器人发得出去就不用小号
 
 
-async def test_welcome_official_first_napcat_backs_off(primary, monkeypatch: pytest.MonkeyPatch):
+async def test_group_member_join_is_silent_by_default(primary):
+    from scdata import brand
+    from src.plugins import sc_social
+
+    bot = FakeQQBot()
+    for group_openid in (*brand.official_groups(), "UNKNOWN_GROUP"):
+        event = GroupMemberAddEvent.model_validate({
+            "timestamp": "2026-11-27T12:00:00+08:00",
+            "group_openid": group_openid,
+            "member_openid": "NEW_MEMBER",
+            "event_id": "JOIN",
+        })
+        await sc_social._official_welcome(bot, event)
+    assert bot.sent == []
+
+
+async def test_welcome_official_first_napcat_backs_off(primary, monkeypatch: pytest.MonkeyPatch, welcome_enabled):
     from types import SimpleNamespace as NS
 
     from scdata import brand

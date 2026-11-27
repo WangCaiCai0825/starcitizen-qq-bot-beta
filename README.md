@@ -1,8 +1,8 @@
-# 星际公民 QQ 群机器人（守岸人号舰载AI）
+# 守岸人号舰载AI（测试版）
 
 给《星际公民》（Star Citizen）QQ 群用的查询机器人。基于 [NoneBot2](https://nonebot.dev/)，主要通过 **QQ 官方机器人** 接入：群友在群里 @ 机器人发指令，机器人把查到的数据画成图片卡片回复。
 
-可选再接一个 [NapCat](https://napneko.github.io/) 登录的 QQ 小号，用来做官方机器人在平台上做不到的事（主动推送、集结开始提醒）。
+本仓库发布面向 QQ 官方机器人沙箱的测试版。原作者为 **blackshoretuner**，本版在上游首个公开版本 `a0d6375` 的基础上开发。[上游源码](https://github.com/blackshoretuner/starcitizen-qq-bot)
 
 > 这是一个玩家自制的粉丝项目，和 Cloud Imperium Games / Roberts Space Industries 没有任何关系。Star Citizen®、Roberts Space Industries® 是 Cloud Imperium 的商标。
 
@@ -12,12 +12,13 @@
 
 | 指令 | 说明 |
 |---|---|
-| `/船 <船名> [详细] [背景]` | 舰船卡片：性能（同尺寸排名）、武器、官网价格、游戏内购买和租赁地点；「详细」再出战斗篇和系统篇两张图 |
+| `/船 <船名>` | 直接发送战斗篇和系统篇两张卡，涵盖价格、购买租赁地点、武器、防护、飞行性能和组件。有背景资料时附在系统篇。概念船和 NPC 舰船返回各自的专属资料卡。 |
 | `/物品 <名称>` | 组件、武器、护甲：详细属性、同尺寸对比、购买地点、蓝图材料和解锁任务 |
 | `/<类别> [分组]` | 某一类的全部型号，例如 `/护盾`、`/舰炮 S3`、`/手持武器 狙击` |
 | `/价格 <商品>`、`/路线 <商品>` | 商品实时买卖价和库存、利润最高的贸易路线（UEX 数据） |
 | `/维克洛 [名称]` | 维克洛交换合约要带的材料 |
 | `/玩家 <RSI 用户名>`、`/舰队 <SID>` | RSI 公民档案、舰队卡片 |
+| `/排障 <错误码>` | 查看错误原因、处置步骤和资料来源，例如 `/排障 30000` |
 | `/ccu [起点船 目标船]` | 官网现在能升级过去的船；带两艘船时算升级差价 |
 | `/wb`、`/wbccu` | 官网此刻真在卖的战争债券（WB）升级和整船 |
 | `/船厂 [名字]` | 舰船制造商和旗下全部舰船（含概念船） |
@@ -30,10 +31,11 @@
 
 **群聊**
 
-- 集结：`/集结 采矿 3 今晚21:00 缺打手` 发起，`/加入`、`/退出`、`/结束`；可以约开始时间、满员后排候补，开始前 10 分钟提醒
-- 新人进群欢迎、退群 o7；`@机器人 o7` 这类梗词回表情卡片
-- 官方机器人的指令面板（群里 @ 机器人后输入 `/` 弹出）：`scripts/qq_panel.py` 维护
-- 自动推送（要 NapCat 小号）：B 站新视频、新补丁说明（附中文总结和原文链接）、新 Comm-Link
+- 用 `/集结 采矿 3 今晚21:00 缺打手` 发起活动，群友用 `/加入` 报名，满员后排候补，用 `/退出` 取消报名。
+- 已约定开始时间的集结会在开始 5 小时后自动解散，解散时不发群消息。例如今晚 21:00 开始的集结会在次日 02:00 自动解散。未约定开始时间的集结由现任队长或群管理用 `/结束` 手动结束。
+- 队长交接：用 `/集结名单` 查看当前队员编号，1 号是队长，2 号起为正式队员。队长发 `/集结队长退出并移交 2` 后，2 号接任，原队长离队，集结继续。群里有多个集结时可指定活动，例如 `/集结名单 #12` 和 `/集结队长退出并移交 #12 2`。候补按队列递补，移交后以新名单上的编号为准。
+- 进群欢迎默认关闭，可在 `data/social.yaml` 的 `welcome.enabled` 中开启。退群时发送 o7，`@机器人 o7` 等梗词会返回表情卡片。
+- 群内 @ 机器人后输入 `/` 可选快捷指令，`/帮助` 显示完整命令。游戏新闻和补丁通过 `/更新` 查询。
 
 ## 数据来源
 
@@ -41,31 +43,41 @@
 
 ## 部署
 
-需要 Python 3.10 以上。卡片用 Chromium 截图，Linux 服务器要装中文字体（例如 Ubuntu 的 `fonts-noto-cjk`）。
+需要 Python 3.10 以上。先从本仓库拉取代码，进入仓库目录。卡片用 Chromium 截图，Linux 服务器要装中文字体（例如 Ubuntu 的 `fonts-noto-cjk`）。
 
-```bash
-git clone <本仓库地址> && cd <仓库目录>
-python -m venv .venv && source .venv/bin/activate      # Windows：.venv\Scripts\activate
-pip install -e .
-python -m playwright install --with-deps chromium     # Windows 不需要 --with-deps
-cp .env.example .env.dev                               # 按里面的说明填写
-python bot.py
+Windows PowerShell：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m playwright install chromium
+Copy-Item .env.example .env.dev
 ```
 
-第一次启动会在后台下载游戏数据、建本地数据库，要几分钟；期间查询可能较慢。
+Linux：
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m playwright install --with-deps chromium
+cp .env.example .env.dev
+```
+
+使用该虚拟环境的 Python 执行 `python bot.py --check` 可离线检查插件加载。Windows 执行 `.\.venv\Scripts\python.exe bot.py --check`。完成下方 QQ 配置后，去掉 `--check` 启动机器人。第一次启动会在后台下载游戏数据、建本地数据库，期间查询可能较慢。
 
 ### QQ 官方机器人
 
-1. 在 [QQ 开放平台](https://q.qq.com) 创建机器人，拿到 AppID 和 AppSecret，填进 `.env.dev` 的 `QQ_BOTS`（不要提交到 git）
+1. 在 QQ 开放平台创建或选择测试机器人，将 AppID 和 AppSecret 填进本机 `.env.dev` 的 `QQ_BOTS`。在沙箱配置里添加测试群或成员。[QQ 开放平台](https://q.qq.com)
 2. 在开放平台的「开发设置 → IP 白名单」里加上运行机器人的服务器 IP
 3. 把机器人拉进群。官方接口不给真实群号，给的是加密过的群 ID：机器人在群里被 @ 一次后，日志里 `[Group:……]` 那串就是，照着填进 `data/social.yaml` 的 `official_groups`
-4. 可选：`python scripts/qq_panel.py apply` 设置指令面板
+4. 在「高级设置 → 菜单与指令 → 群聊场景」选择「添加指令」，触发方式选「发送指令」，保持全体群成员可见。按下面顺序添加十条后，点击面板右上角的「保存」。
 
-官方机器人的限制：只能收到 @ 它的消息；同一条消息最多回复 5 次；没有开通主动消息时不能主动发群消息（推送要靠 NapCat 小号）；消息里不能放未登记的链接。
+   `/船`、`/版本`、`/节日`、`/wb`、`/kook`、`/机库`、`/集结`、`/更新`、`/玩家`、`/舰队`。
 
-### NapCat 小号（可选）
+   `/船` 需要船名，`/玩家` 需要 RSI 用户名，例如 `/船 黑弯刀`。机器人代码可直接处理这些命令，开放平台另外保存每个机器人的面板配置。
 
-装好 NapCat 并登录小号后，在 NapCat 里加一个反向 WebSocket：`ws://127.0.0.1:18080/onebot/v11/ws`，token 填 `.env.dev` 里的 `ONEBOT_ACCESS_TOKEN`。`SC_OFFICIAL_PRIMARY=true` 时小号在群里基本不说话，只负责推送、欢迎兜底和主人私聊管理，降低被风控的概率。
+机器人通过官方 WebSocket 接收群内 @ 和私聊。消息使用的外部链接需符合该机器人在开放平台的配置。
 
 ### Linux 后台运行
 
@@ -91,7 +103,7 @@ WantedBy=multi-user.target
 
 | 文件 | 内容 |
 |---|---|
-| `.env.dev` / `.env.prod` | 机器人账号、开关、推送目标（从 `.env.example` 复制） |
+| `.env.dev` | 本机沙箱账号、数据源和查询开关，从 `.env.example` 复制 |
 | `data/social.yaml` | 舰队群、官方机器人群 ID 对照、欢迎词、梗词表情、KOOK 信息 |
 | `data/aliases.yaml` | 船名和物品的别名、简称 |
 | `data/sc_festivals.yaml`、`data/sc_exec_hangar.yaml`、`data/sc_rewards.yaml` | 节日日期、行政机库周期、邀请和礼宾奖励 |
@@ -99,7 +111,17 @@ WantedBy=multi-user.target
 
 ## 图片素材
 
-仓库里不带角色立绘和表情包图片（版权原因）。不放图也能正常运行，卡片上只是没有角色图。想要的话自己准备图片放进 `scdata/assets/`，文件名见那里的 `README.md`。
+公开版可直接生成带标题、文字和内置装饰的帮助卡；`data/troubleshooting_cards/` 提供可直接回复的排障图卡。若要在自己的部署中显示立绘和头像，可将自有或获授权的图片放到以下位置。
+
+| 仓库内的本地文件 | 用途 |
+|---|---|
+| `scdata/assets/persona.jpg` | 帮助卡右侧的角色立绘 |
+| `预览/模板素材/persona-avatar.png` | 机器人名称旁的头像 |
+| `预览/模板素材/fleet-logo.png` | 舰队徽标的备用图 |
+| `预览/模板素材/butterfly-header.png` | 卡头装饰 |
+| `预览/模板素材/butterfly-signature.png` | 签名装饰 |
+
+按需创建目录并重启机器人，再发送 `/帮助` 查看效果。这些本地素材已加入 Git 忽略规则。其他可选素材见[素材说明](scdata/assets/README.md)。
 
 ## 开发
 

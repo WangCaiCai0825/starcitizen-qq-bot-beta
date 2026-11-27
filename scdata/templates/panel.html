@@ -46,6 +46,7 @@
   .text { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
   .text p { font-size: 16px; line-height: 1.8; color: #cfd9ea; }
   .text p + p { margin-top: 8px; }
+  .content > .text:first-child { margin-top: 16px; }
   .text.indent p { text-indent: 2em; }
   .statuses { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px; }
   .status { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -78,6 +79,18 @@
 {% if brand %}
 {% include '_shore.css' %}
   .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
+  {% if brand.cropped_header %}
+  .brand-strip img.butterfly {
+    left: 330.667px !important; top: 2px !important; width: 56px !important;
+    transform: none !important; filter: none; opacity: 1 !important;
+  }
+  {% endif %}
+  {% if brand.cropped_footer %}
+  .signature img.rest { width: 30px; filter: none; }
+  {% endif %}
+{% endif %}
+{% if kook_panel %}
+  .footer { align-items: center; }
 {% endif %}
 </style>
 </head>
@@ -113,7 +126,7 @@
     {% endif %}
 
     {% for s in sections %}
-    <h2>{{ s.title }}{% if s.note %} <small>{{ s.note }}</small>{% endif %}</h2>
+    {% if s.title %}<h2>{{ s.title }}{% if s.note %} <small>{{ s.note }}</small>{% endif %}</h2>{% endif %}
     {% if s.kind == 'table' %}
     <table>
       <tr>{% for h in s.headers %}<th {% if loop.index0 in s.num %}class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr>
@@ -153,7 +166,7 @@
 
     {% if notice %}<div class="notice {{ notice_level or '' }}">{{ notice }}</div>{% endif %}
 
-    {% if brand %}<div class="srcnote">{{ source }}</div>{% endif %}
+    {% if brand and source %}<div class="srcnote">{{ source }}</div>{% endif %}
     <div class="footer">
       <span>{% if brand %}{{ deco.signature(brand) }}{% else %}{{ source }}{% endif %}</span>
       <span>{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>

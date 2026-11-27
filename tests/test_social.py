@@ -48,7 +48,7 @@ def message(text: str, message_id: int = 1, user_id: int = 10001) -> GroupMessag
     )
 
 
-async def test_welcome_mentions_newcomer(app: App):
+async def test_welcome_mentions_newcomer(app: App, welcome_enabled):
     from src.plugins.sc_social import welcome
 
     async with app.test_matcher(welcome) as ctx:
@@ -61,7 +61,7 @@ async def test_welcome_mentions_newcomer(app: App):
         ctx.should_finished(welcome)
 
 
-async def test_welcome_in_ordinary_group_uses_group_name(app: App):
+async def test_welcome_in_ordinary_group_uses_group_name(app: App, welcome_enabled):
     from src.plugins.sc_social import welcome
 
     async with app.test_matcher(welcome) as ctx:
@@ -75,7 +75,7 @@ async def test_welcome_in_ordinary_group_uses_group_name(app: App):
         ctx.should_finished(welcome)
 
 
-async def test_bot_joining_is_not_welcomed(app: App):
+async def test_bot_joining_is_not_welcomed(app: App, welcome_enabled):
     from src.plugins.sc_social import welcome
 
     async with app.test_matcher(welcome) as ctx:
@@ -146,7 +146,7 @@ def test_titles_by_group_and_role():
     assert _fill("愿星光照亮你的航路，{title}", **titles(FLEET)) == "愿星光照亮你的航路，舰队成员"
 
 
-async def test_welcome_uses_group_specific_text(app: App, monkeypatch: pytest.MonkeyPatch):
+async def test_welcome_uses_group_specific_text(app: App, monkeypatch: pytest.MonkeyPatch, welcome_enabled):
     from src.plugins import sc_social
 
     big = 100000002  # 示例大群：social.yaml 里写了专用欢迎词
@@ -168,7 +168,7 @@ async def test_welcome_uses_group_specific_text(app: App, monkeypatch: pytest.Mo
     assert texts[0][1][:2] == ["请阅读置顶群公告，并将群ID改为公民ID以避免误清", "群KOOK：12345678"]
 
 
-def test_official_bot_welcome_texts():
+def test_official_bot_welcome_texts(welcome_enabled):
     from src.plugins.sc_social import official_texts
 
     assert official_texts("welcome", FLEET)[0] == "欢迎 新舰队成员 加入黑海岸驻斯坦顿分部！"
@@ -189,7 +189,7 @@ class _FakeQQBot:
         self.sent.append(kwargs)
 
 
-async def test_official_bot_welcomes_only_when_napcat_is_offline(monkeypatch: pytest.MonkeyPatch):
+async def test_official_bot_welcomes_only_when_napcat_is_offline(monkeypatch: pytest.MonkeyPatch, welcome_enabled):
     from types import SimpleNamespace as NS
 
     from scdata import brand

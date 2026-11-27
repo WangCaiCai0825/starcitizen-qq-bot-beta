@@ -1,4 +1,8 @@
-from scdata.sources.rsi_web import parse_citizen, parse_org
+import httpx
+import pytest
+
+from scdata.errors import DataSourceError
+from scdata.sources.rsi_web import BASE, CitizenAccessDenied, fetch_citizen, parse_citizen, parse_org
 
 # 按 RSI 官网页面结构手写的精简版 HTML
 CITIZEN_VISIBLE_ORG = """
@@ -62,6 +66,45 @@ def test_parse_citizen_with_hidden_org():
 
 def test_parse_citizen_rejects_unrelated_page():
     assert parse_citizen("<html><body>Not found</body></html>", "x") is None
+
+
+async def _lookup(status, html="", redirect=None):
+    def serve(request):
+        if redirect and str(request.url) == f"{BASE}/citizens/Test_Pilot":
+            return httpx.Response(302, headers={"location": redirect})
+        return httpx.Response(status, text=html)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve), follow_redirects=True) as client:
+        return await fetch_citizen(client, "Test_Pilot")
+
+
+async def test_lookup_validates_handle_case_insensitively_after_locale_redirect():
+    citizen = await _lookup(200, CITIZEN_VISIBLE_ORG, f"{BASE}/en/citizens/test_pilot")
+    assert citizen is not None and citizen.handle == "test_pilot"
+
+
+async def test_lookup_accepts_404_from_requested_profile():
+    assert await _lookup(404) is None
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_lookup_distinguishes_access_denied(status):
+    with pytest.raises(CitizenAccessDenied):
+        await _lookup(status)
+
+
+@pytest.mark.parametrize(("status", "html", "redirect"), [
+    (200, "<html>Under maintenance</html>", None),
+    (200, CITIZEN_VISIBLE_ORG.replace("test_pilot", "OtherPilot"), None),
+    (200, CITIZEN_VISIBLE_ORG.replace("Handle name", "Other label"), None),
+    (200, CITIZEN_VISIBLE_ORG, "https://example.org/citizens/Test_Pilot"),
+    (404, "", f"{BASE}/login"),
+    (404, "", f"{BASE}/citizens/OtherPilot"),
+    (503, "", None),
+])
+async def test_lookup_does_not_report_unconfirmed_results(status, html, redirect):
+    with pytest.raises(DataSourceError):
+        await _lookup(status, html, redirect)
 
 
 def test_parse_org():

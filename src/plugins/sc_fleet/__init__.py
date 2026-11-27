@@ -29,9 +29,13 @@ USAGE = """【舰队集结】
 　类型：采矿 打捞 运货 护航 战斗 赏金 医疗 探索（其他写法记为「其他」）
 　时间：21:00、今晚9点、明天晚上8点半、30分钟后……开始前 10 分钟 @ 所有队员
 /集结　查看本群进行中的集结
+/集结名单 [#集结编号]　查看最新名单，1 号是队长，2 号起是正式队员
+/集结队长退出并移交 2　当前队长退出，由名单上 2 号队员接任
+　多个集结时指定活动，例如 /集结队长退出并移交 #12 2
 /加入 [编号]　报名（满员后进候补，有人退出自动转正）
 /退出 [编号]　取消报名
-/结束 [编号]　结束集结（发起人或群管理）；集结不会自动结束
+/结束 [编号]　现任队长或群管理可手动结束集结
+已约时间的集结在开始 5 小时后自动解散，不发群通知；未约时间的集结由队长或群管理结束
 群里只有一个集结时可以不写编号"""
 
 __plugin_meta__ = PluginMetadata(
@@ -52,10 +56,19 @@ def get_store() -> BeaconStore:
     return _store
 
 
+@get_driver().on_startup
+@scheduler.scheduled_job("interval", minutes=1, id="sc_beacon_expiry")
+async def _expire_due() -> None:
+    """启动时补清离线期间到期的集结，此后定期清理；不依赖 QQ 连接。"""
+    get_store().expire_due()
+
+
 @get_driver().on_shutdown
 async def _close_store() -> None:
+    global _store
     if _store is not None:
         _store.close()
+        _store = None
 
 
 def _member(event: Event) -> Member:
@@ -70,7 +83,7 @@ def _group(event: Event) -> str:
     """集结按真实群号存（两个机器人看到的是同一份）；官方机器人所在的群没登记时报错。"""
     group = who.group_id(event)
     if group is None:
-        raise BeaconError("这个群还没登记到群号对照表（data/social.yaml 的 official_groups），先用 NapCat 小号发集结吧")
+        raise BeaconError("请先在 data/social.yaml 的 official_groups 中登记这个官方群，再使用集结命令")
     return str(group)
 
 
@@ -81,7 +94,7 @@ def _parse_id(text: str) -> int | None:
         return None
     if m := re.fullmatch(r"#?(\d{1,9})", text):
         return int(m.group(1))
-    raise BeaconError("编号格式不对，应该是数字，例如 /加入 12")
+    raise BeaconError("集结编号应写成数字，例如 12 或 #12")
 
 
 async def _card(beacon: Beacon, notice: str | None = None) -> Message:
@@ -126,7 +139,7 @@ def _at(members: list[Member]) -> Message:
 
 
 async def _mention_all(beacon: Beacon) -> Message:
-    names = "、".join(m.name for m in beacon.everyone)
+    names = "、".join(fmt.beacon_roster(beacon))
     quota = f"{len(beacon.members)}/{beacon.size}" if beacon.size else f"{len(beacon.members)} 人"
     start = f"{when_text(beacon.start_at)} 出发" if beacon.start_at else "出发！"
     message = await _say(
@@ -141,6 +154,8 @@ async def _mention_all(beacon: Beacon) -> Message:
 
 _in_group = Rule(_is_group)
 beacon_cmd = on_command("集结", aliases={"求援", "组队"}, rule=_in_group, priority=10, block=True)
+roster_cmd = on_command("集结名单", aliases={("集结", "名单")}, rule=_in_group, priority=10, block=True)
+transfer_cmd = on_command("集结队长退出并移交", aliases={("集结", "队长退出并移交")}, rule=_in_group, priority=10, block=True)
 join_cmd = on_command("加入", aliases={"报名"}, rule=_in_group, priority=10, block=True)
 leave_cmd = on_command("退出", aliases={"取消报名"}, rule=_in_group, priority=10, block=True)
 close_cmd = on_command("结束", aliases={"结束集结", "取消集结", "关闭集结"}, rule=_in_group, priority=10, block=True)
@@ -152,15 +167,43 @@ async def _beacon(event: Event, args: BaseMessage = CommandArg()) -> None:
     store = get_store()
     try:
         group = _group(event)
+        if not text:
+            await beacon_cmd.finish(await _list_card(store.active_in_group(group)))
+        if text in ("帮助", "help", "?", "？"):
+            await beacon_cmd.finish(USAGE)
+        beacon = store.create(group, _member(event), parse_request(text))
     except BeaconError as e:
         await beacon_cmd.finish(str(e))
-    if not text:
-        await beacon_cmd.finish(await _list_card(store.active_in_group(group)))
-    if text in ("帮助", "help", "?", "？"):
-        await beacon_cmd.finish(USAGE)
-    beacon = store.create(group, _member(event), parse_request(text))
     notice = f"⏰ {when_text(beacon.start_at)} 开始，提前 10 分钟 @ 大家" if beacon.start_at and not beacon.reminded else None
     await beacon_cmd.finish(await _card(beacon, notice))
+
+
+@roster_cmd.handle()
+async def _roster(event: Event, args: BaseMessage = CommandArg()) -> None:
+    try:
+        beacon = get_store().resolve(_group(event), _parse_id(args.extract_plain_text()))
+    except BeaconError as e:
+        await roster_cmd.finish(str(e))
+    await roster_cmd.finish(await _card(beacon))
+
+
+@transfer_cmd.handle()
+async def _transfer(event: Event, args: BaseMessage = CommandArg()) -> None:
+    text = args.extract_plain_text().strip()
+    match = re.fullmatch(r"(?:#([0-9]{1,9})\s+)?([0-9]{1,9})", text)
+    if not match:
+        await transfer_cmd.finish("请先用 /集结名单 查看队员编号，再发 /集结队长退出并移交 2。多个集结时用 /集结队长退出并移交 #12 2。")
+    beacon_id = int(match[1]) if match[1] else None
+    store = get_store()
+    try:
+        beacon = store.resolve(_group(event), beacon_id)
+        result = store.transfer_and_leave(beacon, who.user_id(event), int(match[2]))
+    except BeaconError as e:
+        await transfer_cmd.finish(str(e))
+    notice = f"{beacon.creator.name} 已退出，{result.beacon.creator.name} 接任队长"
+    if result.promoted:
+        notice += f"，候补的 {result.promoted.name} 转正"
+    await transfer_cmd.finish(await _card(result.beacon, notice))
 
 
 @join_cmd.handle()
@@ -187,6 +230,8 @@ async def _leave(event: Event, args: BaseMessage = CommandArg()) -> None:
     member = _member(event)
     try:
         beacon = store.resolve(_group(event), _parse_id(args.extract_plain_text()))
+        if member.user_id == beacon.creator.user_id:
+            raise BeaconError("队长可用 /集结名单 查看队员，再用 /集结队长退出并移交 指定队员编号后退出")
         result = store.leave(beacon, member.user_id)
     except BeaconError as e:
         await leave_cmd.finish(await _say("angry", str(e)))
@@ -200,16 +245,13 @@ async def _leave(event: Event, args: BaseMessage = CommandArg()) -> None:
 @close_cmd.handle()
 async def _close(event: Event, args: BaseMessage = CommandArg()) -> None:
     store = get_store()
+    actor_id = who.user_id(event)
+    is_manager = who.role(event) in ("owner", "admin") or actor_id == str(config.sc_companion_owner)
     try:
         beacon = store.resolve(_group(event), _parse_id(args.extract_plain_text()))
+        store.close_beacon(beacon, actor_id=None if is_manager else actor_id)
     except BeaconError as e:
         await close_cmd.finish(await _say("angry", str(e)))
-    is_manager = who.role(event) in ("owner", "admin") or who.user_id(event) == str(config.sc_companion_owner)
-    if who.user_id(event) != beacon.creator.user_id and not is_manager:
-        await close_cmd.finish(
-            await _say("angry", "只有发起人或群管理可以结束集结", [f"集结 #{beacon.id} 由 {beacon.creator.name} 发起"])
-        )
-    store.close_beacon(beacon)
     await close_cmd.finish(await _say("smug", f"集结 #{beacon.id}（{beacon.kind}）已结束", ["辛苦了，下次再一起出发"]))
 
 
@@ -333,10 +375,19 @@ async def _admin_close(args: BaseMessage = CommandArg()) -> None:
         await admin_close.finish(str(e))
     if not targets:
         await admin_close.finish("写要结束的集结编号，例如 /结束 3；全部结束发 /结束 全部")
+    ended = []
     for beacon in targets:
-        store.close_beacon(beacon)
+        try:
+            store.close_beacon(beacon)
+        except BeaconError as e:
+            if text != "全部":
+                await admin_close.finish(str(e))
+            continue  # 前一个群发送通知期间，此集结可能已到期。
+        ended.append(f"#{beacon.id}")
         await _tell_group(beacon, await _say("sleepy", f"集结 #{beacon.id}（{beacon.kind}）已由管理员结束", ["下次再一起出发"]))
-    await admin_close.finish(f"结束了 {len(targets)} 个集结：" + "、".join(f"#{b.id}" for b in targets))
+    if not ended:
+        await admin_close.finish("现在没有进行中的集结")
+    await admin_close.finish(f"结束了 {len(ended)} 个集结：" + "、".join(ended))
 
 
 @admin_time.handle()
@@ -351,9 +402,9 @@ async def _admin_time(args: BaseMessage = CommandArg()) -> None:
             start_at, _ = parse_start(rest)
             if start_at is None:
                 raise BeaconError("没看懂时间，可以写 21:00、今晚9点、明天晚上8点半、30分钟后")
+        beacon = store.set_start(beacon, start_at)
     except BeaconError as e:
         await admin_time.finish(str(e))
-    beacon = store.set_start(beacon, start_at)
     when = f"改成 {when_text(start_at)}" if start_at else "取消了，人齐就出发"
     await _tell_group(beacon, await _group_card(beacon, f"⏰ 集结 #{beacon.id} 的开始时间{when}") + _at(beacon.everyone))
     await admin_time.finish(f"集结 #{beacon.id} 的开始时间{when}，已经在群里通知队员")

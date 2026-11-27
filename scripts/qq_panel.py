@@ -1,7 +1,7 @@
 """给 QQ 官方机器人设置群聊的指令面板（群里 @ 机器人后输入「/」弹出的列表）。
 
-面板登记在 QQ 开放平台的账号上，后台没有设置界面，只能调接口（/v2/panels）。
-改完对所有群立即生效。用法（在项目根目录）：
+本测试版通过 QQ 开放平台「高级设置 → 菜单与指令 → 群聊场景」配置菜单。
+这是可选的沙箱 /v2/panels 工具，具体可用性取决于账号权限。用法（在项目根目录）：
     .venv\\Scripts\\python.exe scripts\\qq_panel.py          看现在的面板
     .venv\\Scripts\\python.exe scripts\\qq_panel.py apply    按下面的 ITEMS 创建或更新
 AppID / AppSecret 从 .env.dev 的 QQ_BOTS 读取，不会打印出来。
@@ -14,30 +14,20 @@ from pathlib import Path
 
 import httpx
 
-API = "https://api.bot.qq.com"
+API = "https://sandbox.api.sgroup.qq.com"
 REMARK = "守岸人号舰载AI 群聊指令（scripts/qq_panel.py 维护）"
 # 顺序就是面板里的显示顺序；名字不用写「/」，QQ 会自己加上
 ITEMS = [
-    ("帮助", "全部指令说明"),
-    ("船", "舰船卡片：性能、价格、购买地点"),
-    ("物品", "组件、武器、护甲卡片"),
-    ("价格", "商品实时买卖价、库存需求"),
-    ("路线", "利润最高的贸易路线"),
-    ("维克洛", "维克洛交换合约材料"),
-    ("玩家", "RSI 公民档案"),
-    ("舰队", "舰队卡片"),
-    ("集结", "查看或发起集结"),
-    ("加入", "报名集结"),
-    ("状态", "RSI 服务器状态"),
-    ("kook", "KOOK 语音服务器"),
-    ("邀请奖励", "邀请奖励档位，可带人数查进度"),
-    ("礼宾", "礼宾档位，可带累计消费查档位"),
-    ("节日", "星际公民节日倒计时"),
-    ("机库", "行政机库开放时间和指示灯"),
-    ("ccu", "官网在售的船，可算升级差价"),
-    ("wb", "官网实时 WB CCU"),
-    ("船厂", "舰船制造商和旗下舰船"),
-    ("更新", "最新补丁说明和官方新闻"),
+    ("船", "按船名查询舰船资料"),
+    ("版本", "查询游戏数据版本"),
+    ("节日", "查看游戏节日倒计时"),
+    ("wb", "查看在售WB船与升级"),
+    ("kook", "查看KOOK语音加入方式"),
+    ("机库", "查询行政机库时间"),
+    ("集结", "查看或发起本群集结"),
+    ("更新", "查看官方补丁和新闻"),
+    ("玩家", "按RSI用户名查档案"),
+    ("舰队", "查询舰队资料"),
 ]
 
 
@@ -47,13 +37,17 @@ def width(text: str) -> int:
 
 
 def credentials() -> tuple[str, str]:
-    for line in Path(".env.dev").read_text(encoding="utf-8").splitlines():
-        if line.strip().startswith("QQ_BOTS"):
-            value = line.split("=", 1)[1].strip()
+    for line in Path(".env.dev").read_text(encoding="utf-8-sig").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "QQ_BOTS":
+            value = value.strip()
             if value[:1] in "'\"" and value[-1:] == value[:1]:
                 value = value[1:-1]
             bot = json.loads(value)[0]
-            return str(bot["id"]), str(bot["secret"])
+            app_id, secret = str(bot["id"]).strip(), str(bot["secret"]).strip()
+            if not app_id.isdecimal() or not secret or secret == "YOUR_APP_SECRET":
+                raise SystemExit("请在 .env.dev 填入测试机器人的 AppID 和 AppSecret")
+            return app_id, secret
     raise SystemExit(".env.dev 里没有 QQ_BOTS")
 
 

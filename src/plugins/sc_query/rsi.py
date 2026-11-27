@@ -1,10 +1,11 @@
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.adapters import Message
+from nonebot.adapters.qq.exception import ActionFailed, ApiNotAvailable
 from nonebot.params import CommandArg
 
-from scdata import get_service
-from scdata.card_builder import citizen_card, org_card
-from scdata.sources.rsi_web import HANDLE_RE, SID_RE
+from scdata import DataSourceError, get_service
+from scdata.card_builder import CITIZEN_NOT_FOUND, citizen_card, citizen_link_card, citizen_not_found_card, org_card
+from scdata.sources.rsi_web import HANDLE_RE, SID_RE, CitizenAccessDenied, citizen_url
 
 from .cards import panel_image, say
 from .common import guard
@@ -12,24 +13,54 @@ from .common import guard
 citizen_cmd = on_command("玩家", aliases={"公民", "查人"}, priority=10, block=True)
 org_cmd = on_command("舰队", aliases={"组织"}, priority=10, block=True)
 
-HANDLE_HINT = (
-    "要填官网的用户名（Handle），也就是个人主页地址 /citizens/ 后面那一段，不是昵称。\n"
-    "例：主页是 robertsspaceindustries.com/citizens/Blackshore-tuner，就发 /玩家 Blackshore-tuner"
-)
 # 「/舰队 SID 介绍」附上完整的介绍、历史、宣言和章程
 _FULL_WORDS = ("介绍", "详细", "详情", "全部")
+
+
+async def _send_citizen_entry(handle: str, error: DataSourceError, show_links: bool) -> None:
+    url = citizen_url(handle)
+    if isinstance(error, CitizenAccessDenied):
+        reason = "RSI 官网限制了机器人访问，暂时无法确认这名玩家的档案。"
+    else:
+        reason = f"暂时无法读取 RSI 玩家档案（{error.detail or '官网未返回资料'}）。"
+    text = f"{reason}\n玩家 {handle} 的官网入口\n{url}"
+    if show_links:
+        try:
+            await citizen_cmd.send(text)
+            return
+        except (ActionFailed, ApiNotAvailable):
+            logger.warning("QQ 未接受玩家官网文字链接，改发入口卡片")
+
+    image = await panel_image(citizen_link_card(handle, url, reason), "玩家官网入口")
+    if isinstance(image, Message):
+        try:
+            await citizen_cmd.send(image)
+            return
+        except (ActionFailed, ApiNotAvailable):
+            logger.warning("QQ 未接受玩家官网入口卡片，改发文字指引")
+    await citizen_cmd.send(f"{reason}\n请在浏览器打开 RSI 官网，在域名后输入 /citizens/{handle}")
 
 
 @citizen_cmd.handle()
 async def _citizen(args: Message = CommandArg()) -> None:
     handle = args.extract_plain_text().strip()
-    if not HANDLE_RE.match(handle):
-        await citizen_cmd.finish(await say("think", "用法：/玩家 <RSI 用户名>", [HANDLE_HINT]))
-    svc = get_service()
-    citizen = await guard(citizen_cmd, svc.citizen(handle))
-    if citizen is None:
-        await citizen_cmd.finish(await say("cry", f"官网上没有找到用户名为「{handle}」的公民", [HANDLE_HINT]))
-    await citizen_cmd.finish(await guard(citizen_cmd, panel_image(citizen_card(svc, citizen), f"玩家 {handle}")))
+    if HANDLE_RE.fullmatch(handle):
+        svc = get_service()
+        try:
+            citizen = await svc.citizen(handle)
+        except DataSourceError as error:
+            await _send_citizen_entry(handle, error, svc.settings.show_links)
+            return
+        if citizen is not None:
+            await citizen_cmd.finish(await guard(citizen_cmd, panel_image(citizen_card(svc, citizen), f"玩家 {handle}")))
+
+    try:
+        reply = await panel_image(citizen_not_found_card(), "玩家未找到")
+        if isinstance(reply, Message):
+            await citizen_cmd.finish(reply)
+    except (DataSourceError, ActionFailed, ApiNotAvailable) as error:
+        logger.warning(f"玩家未找到提示卡不可用（{type(error).__name__}），改发文字")
+    await citizen_cmd.finish(CITIZEN_NOT_FOUND)
 
 
 def _org_options(text: str) -> tuple[str, bool]:

@@ -1,6 +1,12 @@
 """通用信息卡片的模板变量：玩家、舰队、状态、价格、路线、集结。"""
 
+from unittest.mock import AsyncMock
+
+import pytest
+from bs4 import BeautifulSoup
+
 from scdata.beacons import Beacon, Member
+from scdata.formatters import beacon_card
 from scdata.panels import (
     ORG_INTRO_LIMIT,
     beacon_context,
@@ -119,7 +125,7 @@ def _beacon(members: list[str], size: int | None = 4, status: str = "open") -> B
 def test_beacon_chips_mark_open_slots():
     ctx = beacon_context(_beacon(["执花"]), "✅ 执花 加入了集结")
     chips = ctx["sections"][0]
-    assert chips["entries"] == ["👑 守岸人", "执花", "空位", "空位", "空位"]
+    assert chips["entries"] == ["1 号 守岸人（队长）", "2 号 执花", "空位", "空位", "空位"]
     assert _facts(ctx)["已报名"] == "1 / 4" and ctx["tags"][0]["text"] == "招募中"
     html = render_panel(ctx)
     assert html.count('class="chip empty"') == 3 and "✅ 执花 加入了集结" in html
@@ -143,11 +149,24 @@ def test_beacon_waitlist_and_start_time():
     b.waitlist = [Member("9", "椿")]
     b.start_at = time.time() + 3600
     ctx = beacon_context(b)
-    assert [s["title"] for s in ctx["sections"]] == ["队员", "候补"] and ctx["sections"][1]["entries"] == ["1. 椿"]
+    assert [s["title"] for s in ctx["sections"]] == ["队员", "候补"]
+    assert ctx["sections"][1]["entries"] == ["候补 1 · 椿"]
     assert _facts(ctx)["候补"] == "1 人" and _facts(ctx)["开始时间"].startswith(("今天", "明天"))
     [row] = beacon_list_context([b])["sections"][0]["rows"]
     assert row[3]["v"] == "1/1 +1 候补"
     assert _facts(beacon_context(_beacon([])))["开始时间"].startswith("未定")
+
+
+def test_numbered_roster_matches_card_and_text():
+    b = _beacon(["小明", "小红", "小张", "小林"], status="full")
+    b.waitlist = [Member("9", "小周")]
+    expected = ["1 号 守岸人（队长）", "2 号 小明", "3 号 小红", "4 号 小张", "5 号 小林"]
+    card = beacon_context(b)
+    assert card["sections"][0]["entries"] == expected
+    text = beacon_card(b)
+    assert "队员：" + "、".join(expected) in text
+    assert "候补 1 · 小周" in text
+    assert "/集结队长退出并移交 #7 <队员编号>" in text
 
 
 def test_prices_live_average_levels_and_stale_rows():
@@ -184,3 +203,35 @@ def test_kook_card_context():
     assert with_qr["sections"][0]["kind"] == "qr" and _facts(with_qr)["邀请链接"] == "https://kook.top/abc"
     html = render_panel(with_qr)
     assert 'class="qr"' in html
+
+
+@pytest.mark.parametrize("fleet_name", ["测试舰队", None])
+async def test_missing_player_uses_kook_header_footer_and_single_message(monkeypatch, fleet_name):
+    from scdata import brand, card_builder
+
+    # 故意只提供原始页脚蝴蝶，测试逐个装饰补齐和保留原图。
+    def image(name, directory=None):
+        if directory == brand.KOOK_ART:
+            return "reference/" + name
+        return "original-footer" if name == "butterfly_2.png" else None
+
+    class Renderer:
+        async def screenshot(self, html, **kwargs):
+            return html.encode()
+
+    monkeypatch.setattr(brand, "asset_uri", image)
+    monkeypatch.setattr(card_builder, "get_renderer", Renderer)
+    monkeypatch.setattr(card_builder, "_generated_at", lambda: "11-27 13:45")
+    monkeypatch.setattr(card_builder, "_brand", AsyncMock(return_value={
+        "fleet": fleet_name, "ai": "测试机器人", "avatar": None, "logo": None, "butterflies": [],
+    }))
+    missing = BeautifulSoup((await card_builder.citizen_not_found_card()).decode(), "html.parser")
+    kook = BeautifulSoup((await card_builder.kook_card({"server_id": "12345678"})).decode(), "html.parser")
+    for css in (".brand-strip", ".footer"):
+        assert missing.select_one(css) == kook.select_one(css)
+    assert missing.select_one(".brand .ai img")["src"] == "reference/persona-avatar.png"
+    assert missing.select_one(".brand-strip .butterfly")["src"] == "reference/butterfly-header.png"
+    assert missing.select_one(".signature .rest")["src"] == "original-footer"
+    assert bool(missing.select_one(".brand .fleet")) == bool(fleet_name)
+    assert missing.select_one(".text").get_text(strip=True) == "未查询到该玩家，请检查输入的ID"
+    assert not missing.select(".content h2, .facts, .qr, .srcnote")

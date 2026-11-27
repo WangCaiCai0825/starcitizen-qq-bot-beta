@@ -1,12 +1,15 @@
 """舰队集结 / 求援派单：解析指令参数，并用 SQLite 保存集结和报名记录。不依赖 NoneBot。
 
-集结不会自动过期，只有发起人或群管理 /结束 才结束。可以约开始时间（到点前 10 分钟 @ 大家）；
+有开始时间的集结到点前 10 分钟提醒，开始 5 小时后静默解散；未约时间的集结由现任队长或群管理结束。
 设了人数时，满员后再报名的人进候补，有人退出就按报名顺序转正。
 """
 
 import re
 import sqlite3
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -30,6 +33,7 @@ MAX_SIZE = 50
 # 开始前多少秒提醒；机器人那会儿没开、错过太久的提醒就不补发了
 REMIND_BEFORE = 600
 REMIND_LATE_LIMIT = 1800
+EXPIRE_AFTER_START = 5 * 60 * 60
 
 OPEN, FULL, CLOSED, EXPIRED = "open", "full", "closed", "expired"
 
@@ -196,7 +200,7 @@ class Beacon:
 
     @property
     def everyone(self) -> list[Member]:
-        """发起人加正式队员（不含候补），满员和开始提醒时 @ 这些人。"""
+        """队长和正式队员的编号顺序，满员和开始提醒使用这份名单。"""
         return [self.creator, *self.members]
 
 
@@ -217,10 +221,15 @@ class BeaconError(Exception):
     """可以直接回复给群友的业务错误。"""
 
 
+def _past_deadline(start_at: float | None, now: float) -> bool:
+    return start_at is not None and start_at <= now - EXPIRE_AFTER_START
+
+
 class BeaconStore:
     def __init__(self, path: Path | str):
         if isinstance(path, Path):
             path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(
@@ -247,106 +256,163 @@ class BeaconStore:
             CREATE INDEX IF NOT EXISTS idx_beacons_group_status ON beacons(group_id, status);
             """
         )
-        # 老数据库补上新加的列（开始时间、是否已提醒、候补标记）；expires_at 是以前自动过期用的，已经不用了
+        # 保留旧版 expires_at 兼容历史记录；目前按可调整的 start_at 计算解散时间。
         self._add_column("beacons", "start_at", "REAL")
         self._add_column("beacons", "reminded", "INTEGER NOT NULL DEFAULT 0")
         self._add_column("beacon_members", "waitlist", "INTEGER NOT NULL DEFAULT 0")
+        self._db.execute("CREATE INDEX IF NOT EXISTS idx_beacons_status_start ON beacons(status, start_at)")
 
     def _add_column(self, table: str, column: str, spec: str) -> None:
         columns = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
         if column not in columns:
-            with self._db:
+            with self._lock, self._db:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {spec}")
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
+
+    def expire_due(self, now: float | None = None) -> int:
+        """静默结束所有已到解散时间的集结，返回本次更新数量。"""
+        now = time.time() if now is None else now
+        with self._lock, self._db:
+            return self._db.execute(
+                "UPDATE beacons SET status = ? WHERE status IN (?, ?) AND start_at <= ?",
+                (EXPIRED, OPEN, FULL, now - EXPIRE_AFTER_START),
+            ).rowcount
 
     def create(self, group_id: str, creator: Member, request: BeaconRequest, now: float | None = None) -> Beacon:
         now = time.time() if now is None else now
+        if _past_deadline(request.start_at, now):
+            raise BeaconError("这个开始时间距现在已有 5 小时，请重新指定")
         # 离开始不到 10 分钟才发起的，就不用再提醒一次了
         reminded = request.start_at is not None and request.start_at - now <= REMIND_BEFORE
-        with self._db:
+        with self._lock, self._db:
             cur = self._db.execute(
                 "INSERT INTO beacons (group_id, kind, size, note, creator_id, creator_name, created_at, expires_at,"
                 " status, start_at, reminded) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
                 (group_id, request.kind, request.size, request.note, creator.user_id, creator.name, now, OPEN,
                  request.start_at, int(reminded)),
             )
-        return self.get(cur.lastrowid)  # type: ignore[arg-type,return-value]
+        return self.get(cur.lastrowid, now=now)  # type: ignore[arg-type,return-value]
 
-    def get(self, beacon_id: int) -> Beacon | None:
-        row = self._db.execute("SELECT * FROM beacons WHERE id = ?", (beacon_id,)).fetchone()
-        return self._load(row) if row else None
+    def get(self, beacon_id: int, *, now: float | None = None) -> Beacon | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM beacons WHERE id = ?", (beacon_id,)).fetchone()
+            if row is None:
+                return None
+            beacon = self._load(row)
+            if beacon.is_active and _past_deadline(beacon.start_at, time.time() if now is None else now):
+                beacon.status = EXPIRED
+            return beacon
 
-    def active_in_group(self, group_id: str) -> list[Beacon]:
-        rows = self._db.execute(
-            "SELECT * FROM beacons WHERE group_id = ? AND status IN (?, ?) ORDER BY id", (group_id, OPEN, FULL)
-        ).fetchall()
-        return [self._load(r) for r in rows]
+    def active_in_group(self, group_id: str, *, now: float | None = None) -> list[Beacon]:
+        now = time.time() if now is None else now
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM beacons WHERE group_id = ? AND status IN (?, ?) "
+                "AND (start_at IS NULL OR start_at > ?) ORDER BY id",
+                (group_id, OPEN, FULL, now - EXPIRE_AFTER_START),
+            ).fetchall()
+            return [self._load(r) for r in rows]
 
-    def resolve(self, group_id: str, beacon_id: int | None) -> Beacon:
+    def resolve(self, group_id: str, beacon_id: int | None, *, now: float | None = None) -> Beacon:
         """按编号找本群进行中的集结；不给编号时，本群只有一个进行中的集结就用它。"""
         if beacon_id is None:
-            active = self.active_in_group(group_id)
+            active = self.active_in_group(group_id, now=now)
             if not active:
                 raise BeaconError("本群现在没有进行中的集结")
             if len(active) > 1:
                 ids = "、".join(f"#{b.id}" for b in active)
-                raise BeaconError(f"本群有多个集结（{ids}），请带上编号，例如 /加入 {active[0].id}")
+                raise BeaconError(f"本群有多个集结（{ids}），请在命令中指定集结编号")
             return active[0]
-        beacon = self.get(beacon_id)
+        beacon = self.get(beacon_id, now=now)
         if beacon is None or beacon.group_id != group_id:
             raise BeaconError(f"本群没有编号为 #{beacon_id} 的集结")
         if not beacon.is_active:
             raise BeaconError(f"集结 #{beacon_id} 已经结束了")
         return beacon
 
+    @contextmanager
+    def _roster_transaction(self, beacon: Beacon, now: float | None = None) -> Iterator[Beacon]:
+        # 同一连接的写操作串行；获取 SQLite 写锁后重读名单，避免其他进程同时改动名额或队长。
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            yield self.resolve(beacon.group_id, beacon.id, now=now)
+
     def join(self, beacon: Beacon, member: Member, now: float | None = None) -> JoinResult:
         """报名；满员了就进候补。"""
-        if member.user_id == beacon.creator.user_id:
-            raise BeaconError("你是发起人，不用报名")
-        if beacon.has_member(member.user_id):
-            raise BeaconError(f"你已经在集结 #{beacon.id} 里了")
-        if (pos := beacon.waiting_position(member.user_id)) is not None:
-            raise BeaconError(f"你已经在集结 #{beacon.id} 的候补里了（第 {pos} 位）")
-        now = time.time() if now is None else now
-        full = beacon.size is not None and len(beacon.members) >= beacon.size
-        with self._db:
+        with self._roster_transaction(beacon, now=now) as current:
+            if member.user_id == current.creator.user_id:
+                raise BeaconError("你是集结队长，不用报名")
+            if current.has_member(member.user_id):
+                raise BeaconError(f"你已经在集结 #{current.id} 里了")
+            if (pos := current.waiting_position(member.user_id)) is not None:
+                raise BeaconError(f"你已经在集结 #{current.id} 的候补里了（第 {pos} 位）")
+            now = time.time() if now is None else now
+            full = current.size is not None and len(current.members) >= current.size
             self._db.execute(
                 "INSERT INTO beacon_members (beacon_id, user_id, name, joined_at, waitlist) VALUES (?, ?, ?, ?, ?)",
-                (beacon.id, member.user_id, member.name, now, int(full)),
+                (current.id, member.user_id, member.name, now, int(full)),
             )
-            just_filled = not full and beacon.size is not None and len(beacon.members) + 1 >= beacon.size
+            just_filled = not full and current.size is not None and len(current.members) + 1 >= current.size
             if just_filled:
-                self._set_status(beacon.id, FULL)
-        return JoinResult(self.get(beacon.id), waitlisted=full, just_filled=just_filled)  # type: ignore[arg-type]
+                self._set_status(current.id, FULL)
+            return JoinResult(self.active(current.id, now=now), waitlisted=full, just_filled=just_filled)
+
+    def _remove_member(self, beacon: Beacon, user_id: str) -> Member | None:
+        """在当前事务内移除报名记录，空出的正式名额按候补顺序递补。"""
+        waiting = beacon.waiting_position(user_id) is not None
+        if not waiting and not beacon.has_member(user_id):
+            raise BeaconError(f"你不在集结 #{beacon.id} 里")
+        self._db.execute("DELETE FROM beacon_members WHERE beacon_id = ? AND user_id = ?", (beacon.id, user_id))
+        if waiting:
+            return None
+        if beacon.waitlist:
+            promoted = beacon.waitlist[0]
+            self._db.execute("UPDATE beacon_members SET waitlist = 0 WHERE beacon_id = ? AND user_id = ?",
+                             (beacon.id, promoted.user_id))
+            return promoted
+        if beacon.status == FULL:
+            self._set_status(beacon.id, OPEN)
+        return None
 
     def leave(self, beacon: Beacon, user_id: str) -> LeaveResult:
         """退出；正式队员退出时，候补第一位自动转正。"""
-        if beacon.waiting_position(user_id) is not None:
-            with self._db:
-                self._db.execute("DELETE FROM beacon_members WHERE beacon_id = ? AND user_id = ?", (beacon.id, user_id))
-            return LeaveResult(self.get(beacon.id))  # type: ignore[arg-type]
-        if not beacon.has_member(user_id):
-            raise BeaconError(f"你不在集结 #{beacon.id} 里")
-        promoted = beacon.waitlist[0] if beacon.waitlist else None
-        with self._db:
-            self._db.execute("DELETE FROM beacon_members WHERE beacon_id = ? AND user_id = ?", (beacon.id, user_id))
-            if promoted is not None:
-                self._db.execute("UPDATE beacon_members SET waitlist = 0 WHERE beacon_id = ? AND user_id = ?",
-                                 (beacon.id, promoted.user_id))
-            elif beacon.status == FULL:
-                self._set_status(beacon.id, OPEN)
-        return LeaveResult(self.get(beacon.id), promoted)  # type: ignore[arg-type]
+        with self._roster_transaction(beacon) as current:
+            promoted = self._remove_member(current, user_id)
+            return LeaveResult(self.active(current.id), promoted)
 
-    def all_active(self) -> list[Beacon]:
+    def transfer_and_leave(self, beacon: Beacon, actor_id: str, member_number: int) -> LeaveResult:
+        """队长退出，指定的正式队员接任；名单首位是现任队长。"""
+        with self._roster_transaction(beacon) as current:
+            if actor_id != current.creator.user_id:
+                raise BeaconError("只有现任队长可以移交集结")
+            if member_number == 1:
+                raise BeaconError("1 号是队长自己，请指定其他正式队员")
+            if not 2 <= member_number <= 1 + len(current.members):
+                raise BeaconError("没有这个正式队员编号，请查看最新集结名单")
+            successor = current.members[member_number - 2]
+            if member_number > len(beacon.everyone) or beacon.everyone[member_number - 1].user_id != successor.user_id:
+                raise BeaconError("队员编号已变化，请查看最新集结名单后重试")
+            promoted = self._remove_member(current, successor.user_id)
+            self._db.execute("UPDATE beacons SET creator_id = ?, creator_name = ? WHERE id = ?",
+                             (successor.user_id, successor.name, current.id))
+            return LeaveResult(self.active(current.id), promoted)
+
+    def all_active(self, *, now: float | None = None) -> list[Beacon]:
         """所有群里进行中的集结（私聊管理用）。"""
-        rows = self._db.execute("SELECT * FROM beacons WHERE status IN (?, ?) ORDER BY id", (OPEN, FULL)).fetchall()
-        return [self._load(r) for r in rows]
+        now = time.time() if now is None else now
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM beacons WHERE status IN (?, ?) AND (start_at IS NULL OR start_at > ?) ORDER BY id",
+                (OPEN, FULL, now - EXPIRE_AFTER_START),
+            ).fetchall()
+            return [self._load(r) for r in rows]
 
-    def active(self, beacon_id: int) -> Beacon:
+    def active(self, beacon_id: int, *, now: float | None = None) -> Beacon:
         """按编号找进行中的集结，不限群。"""
-        beacon = self.get(beacon_id)
+        beacon = self.get(beacon_id, now=now)
         if beacon is None:
             raise BeaconError(f"没有编号为 #{beacon_id} 的集结")
         if not beacon.is_active:
@@ -355,11 +421,15 @@ class BeaconStore:
 
     def set_start(self, beacon: Beacon, start_at: float | None, now: float | None = None) -> Beacon:
         """改开始时间（None = 取消时间）；改了之后重新提醒。"""
-        now = time.time() if now is None else now
-        reminded = start_at is None or start_at - now <= REMIND_BEFORE
-        with self._db:
-            self._db.execute("UPDATE beacons SET start_at = ?, reminded = ? WHERE id = ?", (start_at, int(reminded), beacon.id))
-        return self.get(beacon.id)  # type: ignore[return-value]
+        with self._roster_transaction(beacon, now=now) as current:
+            now = time.time() if now is None else now
+            if _past_deadline(start_at, now):
+                raise BeaconError("这个开始时间距现在已有 5 小时，请重新指定")
+            reminded = start_at is None or start_at - now <= REMIND_BEFORE
+            self._db.execute("UPDATE beacons SET start_at = ?, reminded = ? WHERE id = ?",
+                             (start_at, int(reminded), current.id))
+            current.start_at, current.reminded = start_at, reminded
+            return current
 
     def find_person(self, beacon: Beacon, who: str) -> Member:
         """按 QQ 号或名字找队员 / 候补（名字可以只写一部分，但不能对上好几个人）。"""
@@ -376,25 +446,30 @@ class BeaconStore:
     def delete_all(self) -> int:
         """删掉全部集结记录（包括已结束的）；返回删了几个。"""
         count = self._db.execute("SELECT COUNT(*) FROM beacons").fetchone()[0]
-        with self._db:
+        with self._lock, self._db:
             self._db.execute("DELETE FROM beacon_members")
             self._db.execute("DELETE FROM beacons")
         return count
 
-    def close_beacon(self, beacon: Beacon) -> Beacon:
-        with self._db:
-            self._set_status(beacon.id, CLOSED)
-        return self.get(beacon.id)  # type: ignore[return-value]
+    def close_beacon(self, beacon: Beacon, *, actor_id: str | None = None) -> Beacon:
+        """结束集结；管理员调用时省略 actor_id，队长调用时在更新前核对当期权限。"""
+        with self._roster_transaction(beacon) as current:
+            if actor_id is not None and actor_id != current.creator.user_id:
+                raise BeaconError("只有现任队长或群管理可以结束集结")
+            self._set_status(current.id, CLOSED)
+            current.status = CLOSED
+            return current
 
     def due_reminders(self, now: float | None = None) -> list[Beacon]:
         """快开始（10 分钟内）还没提醒过的集结：标记为已提醒并返回。错过太久的只标记、不返回。"""
         now = time.time() if now is None else now
-        rows = self._db.execute(
-            "SELECT * FROM beacons WHERE status IN (?, ?) AND reminded = 0 AND start_at IS NOT NULL AND start_at - ? <= ?",
-            (OPEN, FULL, now, REMIND_BEFORE),
-        ).fetchall()
-        due = [self._load(r) for r in rows]
-        with self._db:
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            rows = self._db.execute(
+                "SELECT * FROM beacons WHERE status IN (?, ?) AND reminded = 0 AND start_at > ? AND start_at <= ?",
+                (OPEN, FULL, now - EXPIRE_AFTER_START, now + REMIND_BEFORE),
+            ).fetchall()
+            due = [self._load(r) for r in rows]
             for b in due:
                 self._db.execute("UPDATE beacons SET reminded = 1 WHERE id = ?", (b.id,))
         return [b for b in due if now - (b.start_at or 0) <= REMIND_LATE_LIMIT]
@@ -404,7 +479,7 @@ class BeaconStore:
 
     def _load(self, row: sqlite3.Row) -> Beacon:
         rows = self._db.execute(
-            "SELECT user_id, name, waitlist FROM beacon_members WHERE beacon_id = ? ORDER BY joined_at", (row["id"],)
+            "SELECT user_id, name, waitlist FROM beacon_members WHERE beacon_id = ? ORDER BY joined_at, rowid", (row["id"],)
         ).fetchall()
         return Beacon(
             id=row["id"],

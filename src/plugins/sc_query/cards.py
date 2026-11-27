@@ -11,23 +11,20 @@ from scdata.card_builder import item_card, prices_card, routes_card, say_card, s
 RENDER_FAILED = "图片生成失败，请稍后再试"
 
 
-async def ship_image(ref: VehicleRef, story: bool = False, detail: bool = False) -> Message | str | list[Message]:
-    if detail and not ref.concept:
-        try:
-            pages = await ship_detail_cards(get_service(), ref, story)
-        except Exception:
-            logger.exception(f"舰船详细卡片渲染失败：{ref.slug}")
-            return RENDER_FAILED
-        if pages:
-            return [Message(MessageSegment.image(p)) for p in pages]
+async def ship_image(ref: VehicleRef, *, full: bool = False) -> Message | str | list[Message]:
     try:
-        picture = await ship_card(get_service(), ref, story)
+        if full and not ref.concept:
+            pages = await ship_detail_cards(get_service(), ref, story=True)
+            if pages:
+                return [Message(MessageSegment.image(page)) for page in pages]
+        else:
+            picture = await ship_card(get_service(), ref, story=full)
+            if picture is not None:
+                return Message(MessageSegment.image(picture))
     except Exception:
         logger.exception(f"舰船卡片渲染失败：{ref.slug}")
         return RENDER_FAILED
-    if picture is None:
-        return f"Wiki 上暂时没有「{ref.label}」的详细数据"
-    return Message(MessageSegment.image(picture))
+    return f"Wiki 上暂时没有「{ref.label}」的详细数据"
 
 
 async def item_image(ref: ItemRef) -> Message | str:

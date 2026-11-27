@@ -17,6 +17,7 @@ from typing import Any
 import yaml
 
 ASSETS = Path(__file__).parent / "assets"
+KOOK_ART = Path(__file__).resolve().parents[1] / "预览" / "模板素材"
 FLEET_NAME = "黑海岸驻斯坦顿分部"
 AI_NAME = "守岸人号舰载AI"
 FLEET_LOGO_URL = "https://robertsspaceindustries.com/media/x1xc0zal85c71r/logo/125848202-Logo.png"
@@ -29,8 +30,8 @@ fleet_context: ContextVar[bool | None] = ContextVar("fleet_context", default=Non
 
 
 @lru_cache(maxsize=None)
-def asset_uri(name: str) -> str | None:
-    path = ASSETS / name
+def asset_uri(name: str, directory: Path = ASSETS) -> str | None:
+    path = directory / name
     if not path.exists():
         return None
     mime = "image/png" if path.suffix == ".png" else "image/jpeg"
@@ -128,4 +129,20 @@ async def brand_context(svc: Any) -> dict[str, Any]:
         "avatar": asset_uri("persona_avatar.jpg"),
         "persona": asset_uri("persona.jpg"),
         "butterflies": [u for u in (asset_uri(f"butterfly_{i}.png") for i in (1, 2, 3)) if u],
+    }
+
+
+def kook_artwork(brand: dict[str, Any]) -> dict[str, Any]:
+    """KOOK 面板的页眉和署名，原图缺失时使用本机保存的参考图装饰。"""
+    original_header = asset_uri("butterfly_3.png")
+    original_footer = asset_uri("butterfly_2.png")
+    header = original_header or asset_uri("butterfly-header.png", KOOK_ART)
+    footer = original_footer or asset_uri("butterfly-signature.png", KOOK_ART)
+    return {
+        **brand,
+        "logo": (brand["logo"] or asset_uri("fleet-logo.png", KOOK_ART)) if brand["fleet"] else None,
+        "avatar": brand["avatar"] or asset_uri("persona-avatar.png", KOOK_ART),
+        "butterflies": [None, footer or header, header or footer] if header or footer else [],
+        "cropped_header": not original_header and bool(header),
+        "cropped_footer": not original_footer and bool(footer),
     }

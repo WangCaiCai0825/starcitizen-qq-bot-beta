@@ -1,9 +1,11 @@
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
 from scdata.beacons import (
     CLOSED,
+    EXPIRED,
     FULL,
     OPEN,
     BeaconError,
@@ -78,6 +80,14 @@ def store(tmp_path) -> BeaconStore:
     s.close()
 
 
+@pytest.fixture
+def set_clock(monkeypatch):
+    def set_time(timestamp):
+        monkeypatch.setattr("scdata.beacons.time", SimpleNamespace(time=lambda: timestamp))
+
+    return set_time
+
+
 def test_full_then_waitlist_then_promote(store: BeaconStore):
     b = store.create("g1", CAPTAIN, BeaconRequest("采矿", 2, ""))
     assert b.status == OPEN
@@ -112,7 +122,7 @@ def test_leave_from_waitlist(store: BeaconStore):
 
 def test_join_rules(store: BeaconStore):
     b = store.create("g1", CAPTAIN, BeaconRequest("护航", None, ""))
-    with pytest.raises(BeaconError, match="发起人"):
+    with pytest.raises(BeaconError, match="队长"):
         store.join(b, CAPTAIN)
     b = store.join(b, MING).beacon
     with pytest.raises(BeaconError, match="已经在"):
@@ -142,8 +152,9 @@ def test_resolve_by_group(store: BeaconStore):
         store.resolve("g1", second.id)
 
 
-def test_reminders_fire_once_ten_minutes_before(store: BeaconStore):
+def test_reminders_fire_once_ten_minutes_before(store: BeaconStore, set_clock):
     start = 100_000.0
+    set_clock(start - 3600)
     b = store.create("g1", CAPTAIN, BeaconRequest("采矿", 2, "", start_at=start), now=start - 3600)
     soon = store.create("g1", MING, BeaconRequest("运货", 2, "", start_at=start), now=start - 300)
     assert not b.reminded and soon.reminded  # 离开始不到 10 分钟才发起的，不再提醒
@@ -155,9 +166,92 @@ def test_reminders_fire_once_ten_minutes_before(store: BeaconStore):
     assert store.due_reminders(now=start + 3600) == [] and store.get(late.id).reminded
 
 
-def test_no_auto_expiry(store: BeaconStore):
-    b = store.create("g1", CAPTAIN, BeaconRequest("采矿", 2, ""), now=0)
-    assert store.get(b.id).status == OPEN and store.active_in_group("g1")
+def test_expiry_boundary_for_open_full_closed_and_unscheduled(store: BeaconStore, set_clock):
+    start = NOW.timestamp()
+    set_clock(start - 24 * 3600)
+    rally = BeaconRequest("采矿", 1, "", start_at=start)
+    open_team = store.create("g1", CAPTAIN, rally)
+    full_team = store.join(store.create("g2", CAPTAIN, rally), MING).beacon
+    closed = store.close_beacon(store.create("g1", CAPTAIN, rally))
+    unscheduled = store.create("g1", CAPTAIN, BeaconRequest("护航", 2, ""))
+
+    set_clock(start + 5 * 3600 - 1)
+    assert store.expire_due() == 0
+    assert store.get(open_team.id).status == OPEN and store.get(full_team.id).status == FULL
+    set_clock(start + 5 * 3600)
+    assert store.expire_due() == 2
+    assert store.expire_due() == 0
+    assert store.get(open_team.id).status == store.get(full_team.id).status == EXPIRED
+    assert store.get(closed.id).status == CLOSED
+    assert store.all_active() == store.active_in_group("g1") == [unscheduled]
+    assert store.active_in_group("g2") == []
+
+
+def test_retime_or_cancel_changes_deadline_but_handoff_does_not(store: BeaconStore, set_clock):
+    start = NOW.timestamp()
+    set_clock(start - 3600)
+    rally = BeaconRequest("护航", 3, "", start_at=start)
+    moved = store.create("g", CAPTAIN, rally)
+    cancelled = store.create("g", CAPTAIN, rally)
+    handoff = store.join(store.create("g", CAPTAIN, rally), MING).beacon
+    set_clock(start + 4 * 3600)
+    store.set_start(moved, start + 6 * 3600)
+    store.set_start(cancelled, None)
+    store.transfer_and_leave(handoff, CAPTAIN.user_id, 2)
+
+    set_clock(start + 5 * 3600)
+    assert store.get(handoff.id).status == EXPIRED
+    assert store.get(handoff.id).creator == MING
+    assert store.get(moved.id).status == store.get(cancelled.id).status == OPEN
+    set_clock(start + 11 * 3600)
+    assert store.get(moved.id).status == EXPIRED
+    assert store.active_in_group("g") == [store.get(cancelled.id)]
+
+
+def test_stale_roster_cannot_accept_registrations_after_deadline(store: BeaconStore, set_clock):
+    start = NOW.timestamp()
+    set_clock(start - 3600)
+    snapshot = store.create("g", CAPTAIN, BeaconRequest("护航", 2, "", start_at=start))
+    set_clock(start + 5 * 3600)
+    with pytest.raises(BeaconError):
+        store.join(snapshot, MING)
+    with pytest.raises(BeaconError):
+        store.set_start(snapshot, None)
+    assert store.get(snapshot.id).status == EXPIRED
+    assert store.get(snapshot.id).members == []
+    assert store.due_reminders() == []
+    with pytest.raises(BeaconError):
+        store.resolve("g", snapshot.id)
+
+
+def test_default_group_selection_ignores_overdue_rally_before_next_timer(store: BeaconStore, set_clock):
+    start = NOW.timestamp()
+    set_clock(start - 3600)
+    store.create("g", CAPTAIN, BeaconRequest("采矿", 2, "", start_at=start))
+    next_rally = store.create("g", CAPTAIN, BeaconRequest("护航", 2, "", start_at=start + 12 * 3600))
+    set_clock(start + 5 * 3600)
+    assert store.resolve("g", None) == next_rally
+
+
+def test_restart_with_overdue_unreminded_rally(tmp_path, set_clock):
+    start = NOW.timestamp()
+    path = tmp_path / "fleet.db"
+    set_clock(start - 3600)
+    first = BeaconStore(path)
+    try:
+        rally = first.create("g1", CAPTAIN, BeaconRequest("运货", 2, "", start_at=start))
+        assert not rally.reminded
+    finally:
+        first.close()
+
+    set_clock(start + 24 * 3600)
+    reopened = BeaconStore(path)
+    try:
+        assert reopened.due_reminders() == []
+        assert reopened.active_in_group("g1") == []
+        assert reopened.get(rally.id).status == EXPIRED
+    finally:
+        reopened.close()
 
 
 def test_survives_reopen_and_migrates_old_db(tmp_path):
@@ -178,7 +272,8 @@ def test_survives_reopen_and_migrates_old_db(tmp_path):
     db.close()
     s = BeaconStore(path)
     old = s.get(1)
-    assert old.start_at is None and [m.name for m in old.members] == ["小明"] and old.waitlist == []
+    assert old.status == OPEN and old.start_at is None
+    assert [m.name for m in old.members] == ["小明"] and old.waitlist == []
     b = s.join(s.create("g1", CAPTAIN, BeaconRequest("采矿", 3, "y")), HONG).beacon
     s.close()
 
@@ -197,3 +292,133 @@ def test_custom_kind_and_beijing_display():
 
     eastern = NOW.astimezone(timezone(timedelta(hours=-4)))
     assert when_text(r.start_at, eastern) == "10-31（周六） 21:30"
+
+def test_transfer_to_number_two_preserves_event_and_promotes_first_waiter(store: BeaconStore, set_clock):
+    start = 100_000.0
+    set_clock(start - 300)
+    b = store.create("g1", CAPTAIN, BeaconRequest("采矿", 2, "Daymar", start_at=start), now=start - 300)
+    b = store.join(b, MING, now=10).beacon
+    b = store.join(b, HONG, now=10).beacon
+    b = store.join(b, GANG, now=20).beacon
+    last = Member("5", "小林")
+    b = store.join(b, last, now=20).beacon
+    assert b.everyone == [CAPTAIN, MING, HONG]
+
+    result = store.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    moved = result.beacon
+    assert moved.everyone == [MING, HONG, GANG]
+    assert moved.waitlist == [last] and result.promoted == GANG
+    assert moved.status == FULL
+    assert (moved.id, moved.group_id, moved.kind, moved.size, moved.note) == (b.id, "g1", "采矿", 2, "Daymar")
+    assert (moved.created_at, moved.start_at, moved.reminded) == (b.created_at, start, True)
+    assert store.resolve("g1", b.id) == moved
+    with pytest.raises(BeaconError, match="现任队长"):
+        store.transfer_and_leave(b, CAPTAIN.user_id, 3)
+    assert store.get(b.id) == moved
+
+    # 新任队长也可以再次移交，按移交后的队伍名单重新编号。
+    moved_again = store.transfer_and_leave(moved, MING.user_id, 3).beacon
+    assert moved_again.everyone == [GANG, HONG, last] and not moved_again.waitlist
+    assert store.join(moved_again, CAPTAIN).waitlisted
+
+
+def test_transfer_reopens_slot_and_survives_restart(tmp_path, set_clock):
+    set_clock(90_000)
+    path = tmp_path / "fleet.db"
+    s = BeaconStore(path)
+    b = s.create("g", CAPTAIN, BeaconRequest("运货", 1, "", start_at=100_000), now=90_000)
+    b = s.join(b, MING).beacon
+    assert b.status == FULL
+    after = s.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    assert after.promoted is None and after.beacon.status == OPEN
+    s.close()
+    reopened = BeaconStore(path)
+    try:
+        assert reopened.get(b.id) == after.beacon
+        assert after.beacon.everyone == [MING]
+        assert reopened.due_reminders(99_500)[0].everyone == [MING]
+        assert reopened.join(after.beacon, CAPTAIN).just_filled
+    finally:
+        reopened.close()
+
+
+def test_transfer_only_current_captain_to_numbered_active_member(store: BeaconStore):
+    b = store.create("g", CAPTAIN, BeaconRequest("运货", 1, ""))
+    with pytest.raises(BeaconError, match="正式队员编号"):
+        store.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    b = store.join(b, MING).beacon
+    b = store.join(b, HONG).beacon
+    for actor, number in [(MING, 2), (HONG, 2), (GANG, 2), (CAPTAIN, 1), (CAPTAIN, 0), (CAPTAIN, -1), (CAPTAIN, 3)]:
+        with pytest.raises(BeaconError):
+            store.transfer_and_leave(b, actor.user_id, number)
+        assert store.get(b.id) == b
+    closed = store.close_beacon(b)
+    with pytest.raises(BeaconError, match="已经结束"):
+        store.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    assert store.get(b.id) == closed
+
+
+def test_transfer_rejects_reassigned_member_number(store: BeaconStore):
+    b = store.create("g", CAPTAIN, BeaconRequest("护航", None, ""))
+    b = store.join(b, MING).beacon
+    b = store.join(b, HONG).beacon
+    current = store.leave(b, MING.user_id).beacon
+    with pytest.raises(BeaconError, match="编号已变化"):
+        store.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    assert store.get(b.id) == current
+
+
+def test_simultaneous_transfers_cannot_both_succeed(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = tmp_path / "fleet.db"
+    a, b = BeaconStore(path), BeaconStore(path)
+    try:
+        snapshot = a.create("g", CAPTAIN, BeaconRequest("采矿", None, ""))
+        snapshot = a.join(snapshot, MING).beacon
+        snapshot = a.join(snapshot, HONG).beacon
+        start = Barrier(2)
+
+        def transfer(store, number):
+            start.wait(timeout=5)
+            try:
+                return store.transfer_and_leave(snapshot, CAPTAIN.user_id, number).beacon.creator
+            except BeaconError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(transfer, a, 2), executor.submit(transfer, b, 3)]
+            assigned = [f.result(timeout=10) for f in futures]
+        (successor,) = [m for m in assigned if m is not None]
+        current = a.get(snapshot.id)
+        assert current.creator == successor
+        assert set(current.everyone) == {MING, HONG} and len(current.everyone) == 2
+    finally:
+        a.close()
+        b.close()
+
+
+def test_former_captain_cannot_close_with_old_snapshot(store: BeaconStore):
+    b = store.create("g", CAPTAIN, BeaconRequest("运货", None, ""))
+    b = store.join(b, MING).beacon
+    transferred = store.transfer_and_leave(b, CAPTAIN.user_id, 2).beacon
+    with pytest.raises(BeaconError, match="只有现任队长或群管理"):
+        store.close_beacon(b, actor_id=CAPTAIN.user_id)
+    assert store.get(b.id) == transferred
+    assert store.close_beacon(transferred, actor_id=MING.user_id).status == CLOSED
+
+
+def test_failed_transfer_rolls_back_the_roster(store: BeaconStore, monkeypatch):
+    b = store.create("g", CAPTAIN, BeaconRequest("采矿", 1, ""))
+    b = store.join(b, MING).beacon
+    b = store.join(b, HONG).beacon
+
+    def fail_readback(beacon_id):
+        raise RuntimeError("模拟写入后读取失败")
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "active", fail_readback)
+        with pytest.raises(RuntimeError, match="读取失败"):
+            store.transfer_and_leave(b, CAPTAIN.user_id, 2)
+    assert store.get(b.id) == b

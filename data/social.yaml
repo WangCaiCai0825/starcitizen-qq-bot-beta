@@ -24,7 +24,7 @@ titles:
   fleet_owner: "舰团长"
 
 welcome:
-  enabled: true
+  enabled: false
   fleet:
     title: "欢迎 {name} 加入黑海岸驻斯坦顿分部！"
     lines:

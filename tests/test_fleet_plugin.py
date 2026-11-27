@@ -1,6 +1,9 @@
 """用 nonebug 模拟多个群友使用集结指令。"""
 
+import sqlite3
 import time
+from contextlib import closing
+from unittest.mock import AsyncMock
 
 import pytest
 from nonebot.adapters.onebot.v11 import Bot, GroupMessageEvent, Message, MessageSegment
@@ -8,7 +11,7 @@ from nonebot.adapters.onebot.v11.event import Sender
 from nonebug import App
 
 from scdata import formatters as fmt
-from scdata.beacons import Beacon, BeaconStore, Member
+from scdata.beacons import Beacon, BeaconRequest, BeaconStore, Member
 
 
 def beacon_image(b: Beacon, notice: str | None = None) -> Message:
@@ -110,7 +113,7 @@ async def test_only_creator_or_admin_can_close(app: App, store: BeaconStore):
         bot = ctx.create_bot(base=Bot)
         stranger = msg("/结束", 10002, "小明")
         ctx.receive_event(bot, stranger)
-        ctx.should_call_send(stranger, say("angry", "只有发起人或群管理可以结束集结"), result=None)
+        ctx.should_call_send(stranger, say("angry", "只有现任队长或群管理可以结束集结"), result=None)
 
         admin = msg("/结束 #1", 10009, "群管理", role="admin", message_id=2)
         ctx.receive_event(bot, admin)
@@ -126,6 +129,71 @@ async def test_list_when_empty(app: App):
         event = msg("/集结", 10001, "舰长")
         ctx.receive_event(bot, event)
         ctx.should_call_send(event, say("think", "本群现在没有进行中的集结"), result=None)
+
+
+async def test_captain_handoff_command_and_permissions(app: App, store: BeaconStore):
+    from src.plugins.sc_fleet import beacon_cmd, close_cmd, roster_cmd, transfer_cmd
+
+    beacon = store.create("20001", Member("10001", "原队长"), BeaconRequest("采矿", 6, "Daymar"))
+    for i, name in enumerate(("小明", "小红", "小张", "小林"), 2):
+        beacon = store.join(beacon, Member(str(10000 + i), name)).beacon
+    new_captain = beacon.members[0]
+    updated = Beacon(**{**beacon.__dict__, "creator": new_captain, "members": beacon.members[1:]})
+
+    async with app.test_matcher([beacon_cmd, roster_cmd, transfer_cmd, close_cmd]) as ctx:
+        bot = ctx.create_bot(base=Bot)
+        roster = msg("/集结名单", 10001, "原队长")
+        ctx.receive_event(bot, roster)
+        ctx.should_call_send(roster, beacon_image(beacon), result=None)
+        handoff = msg("/集结队长退出并移交 2", 10001, "原队长", message_id=2)
+        ctx.receive_event(bot, handoff)
+        ctx.should_call_send(handoff, beacon_image(updated, "原队长 已退出，小明 接任队长"), result=None)
+        old_close = msg("/结束", 10001, "原队长", message_id=3)
+        ctx.receive_event(bot, old_close)
+        ctx.should_call_send(old_close, say("angry", "只有现任队长或群管理可以结束集结"), result=None)
+        view = msg("/集结 名单 #1", 10002, "小明", message_id=4)
+        ctx.receive_event(bot, view)
+        ctx.should_call_send(view, beacon_image(updated), result=None)
+        new_close = msg("/结束", 10002, "小明", message_id=5)
+        ctx.receive_event(bot, new_close)
+        ctx.should_call_send(new_close, say("smug", "集结 #1（采矿）已结束"), result=None)
+    assert store.get(beacon.id).status == "closed"
+    assert store.get(beacon.id).everyone == [new_captain, *beacon.members[1:]]
+
+
+async def test_transfer_uses_explicit_rally_number(app: App, store: BeaconStore):
+    from src.plugins.sc_fleet import beacon_cmd, transfer_cmd
+
+    captain = Member("10001", "原队长")
+    other = store.create("20001", captain, BeaconRequest("采矿", 3, ""))
+    selected = store.create("20001", captain, BeaconRequest("护航", 1, ""))
+    selected = store.join(selected, Member("10002", "小明")).beacon
+    selected = store.join(selected, Member("10003", "小红")).beacon
+    expected = Beacon(**{**selected.__dict__, "creator": selected.members[0],
+                         "members": selected.waitlist, "waitlist": []})
+    async with app.test_matcher([beacon_cmd, transfer_cmd]) as ctx:
+        bot = ctx.create_bot(base=Bot)
+        handoff = msg("/集结 队长退出并移交 #2 2", 10001, "原队长")
+        ctx.receive_event(bot, handoff)
+        ctx.should_call_send(handoff, beacon_image(expected, "原队长 已退出，小明 接任队长，候补的 小红 转正"), result=None)
+    assert store.get(other.id) == other
+    assert store.get(selected.id) == expected
+
+
+async def test_transfer_requires_valid_target_and_current_captain(app: App, store: BeaconStore):
+    from src.plugins.sc_fleet import beacon_cmd, transfer_cmd
+
+    beacon = store.create("20001", Member("10001", "舰长"), BeaconRequest("护航", 5, ""))
+    beacon = store.join(beacon, Member("10002", "小明")).beacon
+    async with app.test_matcher([beacon_cmd, transfer_cmd]) as ctx:
+        bot = ctx.create_bot(base=Bot)
+        invalid = msg("/集结队长退出并移交", 10001, "舰长")
+        ctx.receive_event(bot, invalid)
+        ctx.should_call_send(invalid, "请先用 /集结名单 查看队员编号，再发 /集结队长退出并移交 2。多个集结时用 /集结队长退出并移交 #12 2。", result=None)
+        other_admin = msg("/集结队长退出并移交 2", 10009, "群管理", role="admin", message_id=2)
+        ctx.receive_event(bot, other_admin)
+        ctx.should_call_send(other_admin, "只有现任队长可以移交集结", result=None)
+    assert store.active_in_group("20001") == [beacon]
 
 
 async def test_list_and_leave_reply_with_cards(app: App, store: BeaconStore):
@@ -173,7 +241,7 @@ async def test_bad_id(app: App):
         bot = ctx.create_bot(base=Bot)
         event = msg("/加入 abc", 10001, "舰长")
         ctx.receive_event(bot, event)
-        ctx.should_call_send(event, say("angry", "编号格式不对，应该是数字，例如 /加入 12"), result=None)
+        ctx.should_call_send(event, say("angry", "集结编号应写成数字，例如 12 或 #12"), result=None)
 
 
 async def test_waitlist_and_promotion_mentions(app: App, store: BeaconStore):
@@ -233,6 +301,26 @@ async def test_start_reminder_mentions_team(store: BeaconStore, monkeypatch: pyt
     sent.clear()
     await sc_fleet._remind()
     assert sent == []  # 只提醒一次
+
+
+async def test_scheduled_expiry_is_silent(store: BeaconStore, tmp_path, monkeypatch: pytest.MonkeyPatch):
+    from src.plugins import sc_fleet
+
+    start = 1_800_000_000.0
+    now = start - 3600
+    monkeypatch.setattr(time, "time", lambda: now)
+    captain = Member("10001", "舰长")
+    beacon = store.create("20001", captain, BeaconRequest("采矿", 2, "", start_at=start))
+    send = AsyncMock()
+    monkeypatch.setattr(sc_fleet, "send_to_group", send)
+    job = sc_fleet.scheduler.get_job("sc_beacon_expiry")
+    now = start + 5 * 3600
+    await job.func()
+    with closing(sqlite3.connect(tmp_path / "fleet.db")) as db:
+        assert db.execute("SELECT status FROM beacons WHERE id = ?", (beacon.id,)).fetchone() == ("expired",)
+    await sc_fleet._remind()
+    await job.func()
+    send.assert_not_called()
 
 
 def private(text: str, user_id: int = 777):

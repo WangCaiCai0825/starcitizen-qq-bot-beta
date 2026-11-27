@@ -9,8 +9,10 @@ import logging
 from datetime import datetime
 from typing import Any
 
+import segno
+
 from .blueprints import blueprint_context
-from .brand import brand_context, variant
+from .brand import brand_context, kook_artwork, variant
 from .card_cache import CardCache
 from .cards import _env, concept_card_context, npc_card_context, render_catalog_card, render_item_card, render_ship_card, ship_card_context
 from .catalog import CATEGORIES, MAX_ROWS, Category, Group, build_rows, catalog_entries, paginate
@@ -30,6 +32,7 @@ logger = logging.getLogger("scdata")
 
 # 清单图很长，用 1.5 倍像素密度控制体积
 CATALOG_SCALE = 1.5
+CITIZEN_NOT_FOUND = "未查询到该玩家，请检查输入的ID"
 
 
 def _generated_at() -> str:
@@ -102,7 +105,8 @@ async def ship_detail_cards(svc: SCService, ref: VehicleRef, story: bool = False
         loc = await svc.localization()
         background = None
         if story:
-            background = loc.vehicle_desc(ref.class_name) or (detail.get("game_description") or {}).get("zh_CN")
+            description = detail.get("game_description") or {}
+            background = loc.vehicle_desc(ref.class_name) or description.get("zh_CN") or description.get("en_EN")
         context = ship_detail_context(detail, ref.zh, loc.zh_for_en, background, await _loaner_names(svc, detail))
         images = detail.get("images") or []
         context["image"] = await svc.image_data_uri(images[0].get("original_url") if images else None)
@@ -215,10 +219,10 @@ async def prerender_all(svc: SCService) -> None:
             logger.exception("预生成清单失败：%s", category.name)
     for ref in (await svc.vehicle_index()).items():
         try:
-            await ship_card(svc, ref)
+            await ship_card(svc, ref, story=ref.concept)
             done += 1
             if not ref.concept:
-                await ship_detail_cards(svc, ref)
+                await ship_detail_cards(svc, ref, story=True)
                 done += 1
         except Exception:
             failed += 1
@@ -231,8 +235,23 @@ async def prerender_all(svc: SCService) -> None:
 
 async def _panel(context: dict, scale: float = DEFAULT_SCALE) -> bytes:
     context.setdefault("generated_at", _generated_at())
-    context.setdefault("brand", await _brand())
+    if "brand" not in context:
+        context["brand"] = await _brand()
     return await get_renderer().screenshot(render_panel(context), scale=scale)
+
+
+async def _kook_panel(context: dict) -> bytes:
+    brand = await _brand()
+    context["brand"] = kook_artwork(brand) if brand else None
+    context["kook_panel"] = True
+    return await _panel(context)
+
+
+async def citizen_not_found_card() -> bytes:
+    return await _kook_panel({
+        "title": "玩家查询",
+        "sections": [{"kind": "text", "paragraphs": [CITIZEN_NOT_FOUND]}],
+    })
 
 
 async def citizen_card(svc: SCService, c: Citizen) -> bytes:
@@ -241,6 +260,25 @@ async def citizen_card(svc: SCService, c: Citizen) -> bytes:
         svc.image_data_uri(c.avatar), svc.image_data_uri(c.badge_icon), svc.image_data_uri(org_logo)
     )
     return await _panel(panels.citizen_context(c, avatar, badge, logo))
+
+
+async def citizen_link_card(handle: str, url: str, reason: str) -> bytes:
+    qr = segno.make_qr(url, error="m").png_data_uri(scale=6, border=4)
+    return await _panel({
+        "title": "RSI 公民档案",
+        "subtitle": reason,
+        "facts": [
+            {"k": "查询的玩家 Handle", "v": handle, "wide": True, "stars": None},
+            {"k": "官网地址", "v": url, "wide": True, "stars": None},
+        ],
+        "sections": [{
+            "title": "在官网查看",
+            "kind": "qr",
+            "src": qr,
+            "lines": ["点开图片，长按识别二维码，进入 RSI 官网。"],
+        }],
+        "source": "Roberts Space Industries",
+    })
 
 
 async def org_card(svc: SCService, o: Organization, full: bool = False, notice: str | None = None) -> bytes:
@@ -283,15 +321,8 @@ async def kook_card(cfg: dict) -> bytes:
     """KOOK 服务器卡片；配置了邀请链接时附上二维码。"""
     qr = None
     if invite := str(cfg.get("invite") or "").strip():
-        import base64
-        import io
-
-        import segno
-
-        buf = io.BytesIO()
-        segno.make(invite, error="m").save(buf, kind="png", scale=6, border=1)
-        qr = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-    return await _panel(panels.kook_context(cfg, qr))
+        qr = segno.make(invite, error="m").png_data_uri(scale=6, border=1)
+    return await _kook_panel(panels.kook_context(cfg, qr))
 
 
 REWARDS_FILE = Path("data/sc_rewards.yaml")

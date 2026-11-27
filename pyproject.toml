@@ -5,7 +5,7 @@ description = "星际公民舰队 QQ 群机器人（NoneBot2）"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "nonebot2[fastapi]>=2.4.0",
+    "nonebot2[fastapi,httpx,websockets]>=2.4.0",
     "nonebot-adapter-onebot>=2.4.0",
     "nonebot-adapter-qq>=1.7.3",
     "nonebot-plugin-apscheduler>=0.5.0",
@@ -17,6 +17,7 @@ dependencies = [
     "jinja2>=3.1",
     "playwright>=1.50",
     "segno>=1.6",
+    "tzlocal>=4",
 ]
 
 [project.optional-dependencies]
@@ -37,8 +38,8 @@ plugin_dirs = ["src/plugins"]
 builtin_plugins = []
 
 [tool.nonebot.adapters]
-nonebot-adapter-onebot = [
-    { name = "OneBot V11", module_name = "nonebot.adapters.onebot.v11" },
+nonebot-adapter-qq = [
+    { name = "QQ", module_name = "nonebot.adapters.qq" },
 ]
 
 [tool.nonebot.plugins]

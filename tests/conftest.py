@@ -23,3 +23,10 @@ def napcat_handles_everything(monkeypatch: pytest.MonkeyPatch):
     from src.plugins import sc_core
 
     monkeypatch.setattr(sc_core.config, "sc_official_primary", False)
+
+
+@pytest.fixture
+def welcome_enabled(monkeypatch: pytest.MonkeyPatch):
+    from src.plugins import sc_social
+
+    monkeypatch.setitem(sc_social.config["welcome"], "enabled", True)

@@ -178,22 +178,19 @@ def lookup_command(
     usage: str,
     noun: str,
     find: Callable[[str], Awaitable[list[Match[T]]]],
-    reply: Callable[..., Awaitable[Any]],
-    options: Callable[[str], tuple[str, dict[str, Any]]] | None = None,
+    reply: Callable[[T], Awaitable[Any]],
+    retired_suffixes: frozenset[str] = frozenset(),
 ) -> type[Matcher]:
     """「按名称查找 → 唯一则直接回复，多个则列出候选让用户回复序号」的通用指令。
 
-    options 可以从查询文字里拆出附加选项（例如「黑弯刀 背景」），作为关键字参数传给 reply。
+    已取消的选项直接提示当前用法，避免被模糊搜索当作名称的一部分。
     """
     matcher = on_command(cmd, aliases=aliases, priority=10, block=True)
 
     @matcher.handle()
     async def _search(event: Event, args: Message = CommandArg()) -> None:
         query = args.extract_plain_text().strip()
-        opts: dict[str, Any] = {}
-        if options is not None:
-            query, opts = options(query)
-        if not query:
+        if not query or (retired_suffixes and query.rsplit(maxsplit=1)[-1].casefold() in retired_suffixes):
             first, *rest = usage.split("\n")
             await matcher.finish(await say("think", first, rest, fallback=usage))
         matches = await guard(matcher, find(query))
@@ -206,6 +203,6 @@ def lookup_command(
                     fallback=f"没有找到与「{query}」相关的{noun}，换个关键词试试",
                 )
             )
-        await offer(matcher, event, f"找到多个与「{query}」相关的{noun}：", matches, lambda r: reply(r, **opts))
+        await offer(matcher, event, f"找到多个与「{query}」相关的{noun}：", matches, reply)
 
     return matcher

@@ -73,6 +73,8 @@ class FakeService:
 
 class FakeRenderer:
     async def screenshot(self, html: str, **kwargs) -> bytes:
+        if "<p>未查询到该玩家，请检查输入的ID</p>" in html:
+            return b"CITIZEN_NOT_FOUND"
         if "星际公民舰队助手" in html:
             return b"HELP"
         if "公民档案" in html:
@@ -83,7 +85,8 @@ class FakeRenderer:
         name = "红弯刀" if "红弯刀" in html else "黑弯刀"
         for part, label in (("1", "1/2 战斗篇"), ("2", "2/2 系统篇")):
             if label in html:
-                return f"DETAIL{part}:{name}".encode()
+                story = "+背景" if "<h2>背景</h2>" in html else ""
+                return f"DETAIL{part}:{name}{story}".encode()
         return b"CARD:" + (name + ("+背景" if "<h2>背景</h2>" in html else "")).encode()
 
 
@@ -149,14 +152,19 @@ async def test_help(app: App):
         ctx.should_finished(help_cmd)
 
 
-async def test_ship_unique_match_replies_detail(app: App, fake_service: FakeService):
+def expect_full_ship(ctx, event, name):
+    for content in (f"DETAIL1:{name}", f"DETAIL2:{name}+背景"):
+        ctx.should_call_send(event, Message(MessageSegment.image(content.encode())), result=None)
+
+
+async def test_ship_unique_match_replies_detail(app: App):
     from src.plugins.sc_query.lookups import ship_cmd
 
     async with app.test_matcher(ship_cmd) as ctx:
         bot = ctx.create_bot(base=Bot)
         event = group_message("/船 黑弯刀")
         ctx.receive_event(bot, event)
-        ctx.should_call_send(event, card("黑弯刀"), result=None)
+        expect_full_ship(ctx, event, "黑弯刀")
         ctx.should_finished(ship_cmd)
 
 
@@ -177,7 +185,7 @@ async def test_ship_candidates_then_choose(app: App):
 
         reply = group_message("2", message_id=2)
         ctx.receive_event(bot, reply)
-        ctx.should_call_send(reply, card("红弯刀"), result=None)
+        expect_full_ship(ctx, reply, "红弯刀")
         ctx.should_finished(choice_matcher)
 
 
@@ -199,7 +207,7 @@ async def test_other_messages_are_not_swallowed_after_candidates(app: App):
         again = group_message("/船 黑弯刀", message_id=3)
         ctx.receive_event(bot, again)
         ctx.should_not_pass_rule(choice_matcher)
-        ctx.should_call_send(again, card("黑弯刀"), result=None)
+        expect_full_ship(ctx, again, "黑弯刀")
 
 
 async def test_choice_only_for_same_member(app: App):
@@ -217,15 +225,24 @@ async def test_choice_only_for_same_member(app: App):
         ctx.should_not_pass_rule(choice_matcher)
 
 
-async def test_ship_no_argument_shows_usage(app: App):
+@pytest.mark.parametrize("command", [
+    "/船", "/船 黑弯刀 背景", "/船 黑弯刀 详细", "/船 890 Jump 详细 背景",
+    "/船 Carrack 故事", "/船 Carrack 介绍", "/船 Carrack　详情", "/船 Carrack 全部", "/ship Carrack DETAIL",
+])
+async def test_ship_no_name_or_retired_option_shows_usage(app: App, fake_service, monkeypatch, command):
+    from unittest.mock import AsyncMock
+
     from src.plugins.sc_query.lookups import ship_cmd
 
+    lookup = AsyncMock()
+    monkeypatch.setattr(fake_service, "find_vehicles", lookup)
     async with app.test_matcher(ship_cmd) as ctx:
         bot = ctx.create_bot(base=Bot)
-        event = group_message("/船")
+        event = group_message(command)
         ctx.receive_event(bot, event)
-        ctx.should_call_send(event, say("think", "用法：/船 <船名> [详细] [背景]，中英文都行"), result=None)
+        ctx.should_call_send(event, say("think", "用法：/船 <船名>"), result=None)
         ctx.should_finished(ship_cmd)
+    lookup.assert_not_awaited()
 
 
 async def test_ship_not_found(app: App):
@@ -261,41 +278,24 @@ async def test_natural_ignores_unrelated_chat(app: App):
             ctx.receive_event(bot, event)
 
 
-async def test_ship_with_story(app: App):
+async def test_official_private_ship_sends_two_pages(app: App, fake_service, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from nonebot.adapters.qq import Bot as QQBot
+    from nonebot.adapters.qq.config import BotInfo
+    from src.plugins import sc_core
     from src.plugins.sc_query.lookups import ship_cmd
 
+    lookup = AsyncMock(return_value=[Match(BLACK, 100)])
+    monkeypatch.setattr(fake_service, "find_vehicles", lookup)
+    monkeypatch.setattr(sc_core.config, "sc_official_primary", True)
     async with app.test_matcher(ship_cmd) as ctx:
-        bot = ctx.create_bot(base=Bot)
-        event = group_message("/船 黑弯刀 背景")
+        bot = ctx.create_bot(base=QQBot, bot_info=BotInfo(id="test", secret=""))
+        event = qq_private_message("/船 Cutlass Black")
         ctx.receive_event(bot, event)
-        ctx.should_call_send(event, card("黑弯刀+背景"), result=None)
+        expect_full_ship(ctx, event, "黑弯刀")
         ctx.should_finished(ship_cmd)
-
-
-async def test_ship_detail_sends_two_images(app: App):
-    from src.plugins.sc_query.lookups import ship_cmd
-
-    async with app.test_matcher(ship_cmd) as ctx:
-        bot = ctx.create_bot(base=Bot)
-        event = group_message("/船 黑弯刀 详细")
-        ctx.receive_event(bot, event)
-        ctx.should_call_send(event, Message(MessageSegment.image("DETAIL1:黑弯刀".encode())), result=None)
-        ctx.should_call_send(event, Message(MessageSegment.image("DETAIL2:黑弯刀".encode())), result=None)
-        ctx.should_finished(ship_cmd)
-
-
-def test_ship_options():
-    from src.plugins.sc_query.lookups import _ship_options
-
-    assert _ship_options("890 详细") == ("890", {"detail": True})
-    assert _ship_options("890 Jump 详细 背景") == ("890 Jump", {"detail": True, "story": True})
-    assert _ship_options("黑弯刀 背景 详情") == ("黑弯刀", {"story": True, "detail": True})
-    assert _ship_options("详细") == ("详细", {})
-
-    assert _ship_options("黑弯刀 背景") == ("黑弯刀", {"story": True})
-    assert _ship_options("Cutlass Black 故事") == ("Cutlass Black", {"story": True})
-    assert _ship_options("背景") == ("背景", {})
-    assert _ship_options("Cutlass Black") == ("Cutlass Black", {})
+    lookup.assert_awaited_once_with("Cutlass Black")
 
 
 async def test_category_command_looks_up_single_item(app: App, fake_service: FakeService, monkeypatch):
@@ -327,8 +327,8 @@ async def test_category_command_looks_up_single_item(app: App, fake_service: Fak
         ctx.should_call_send(miss, say("cry", "没有找到与「不存在」相关的机炮"), result=None)
 
 
-async def test_citizen_card_and_handle_hint(app: App):
-    from src.plugins.sc_query.rsi import HANDLE_HINT, citizen_cmd
+async def test_citizen_card_and_missing_player_card(app: App):
+    from src.plugins.sc_query.rsi import citizen_cmd
 
     async with app.test_matcher(citizen_cmd) as ctx:
         bot = ctx.create_bot(base=Bot)
@@ -336,10 +336,74 @@ async def test_citizen_card_and_handle_hint(app: App):
         ctx.receive_event(bot, found)
         ctx.should_call_send(found, Message(MessageSegment.image(b"CITIZEN")), result=None)
 
-        # 填了 Windows 用户名这类不存在的名字时，提示要填的是官网用户名
-        missing = group_message("/玩家 ExampleCitizen", message_id=2)
-        ctx.receive_event(bot, missing)
-        ctx.should_call_send(missing, say("cry", "官网上没有找到用户名为「ExampleCitizen」的公民"), result=None)
+        for message_id, command in enumerate(("/玩家 ExampleCitizen", "/玩家", "/玩家 错误 ID"), start=2):
+            missing = group_message(command, message_id=message_id)
+            ctx.receive_event(bot, missing)
+            ctx.should_call_send(missing, Message(MessageSegment.image(b"CITIZEN_NOT_FOUND")), result=None)
+
+
+def qq_private_message(content: str):
+    from nonebot.adapters.qq import C2CMessageCreateEvent
+
+    return C2CMessageCreateEvent.model_validate({
+        "__type__": "C2C_MESSAGE_CREATE", "id": "test-message", "event_id": "test-event",
+        "timestamp": "2026-11-27T15:00:00+08:00", "content": content,
+        "author": {"id": "test-user", "user_openid": "test-user"},
+    })
+
+
+@pytest.mark.parametrize("render_fails", [False, True])
+async def test_official_missing_citizen_replies_once(app, monkeypatch, render_fails):
+    from unittest.mock import AsyncMock
+
+    from nonebot.adapters.qq import Bot as QQBot
+    from nonebot.adapters.qq.config import BotInfo
+
+    from src.plugins import sc_core
+    from src.plugins.sc_query import rsi
+
+    monkeypatch.setattr(sc_core.config, "sc_official_primary", True)
+    if render_fails:
+        monkeypatch.setattr(rsi, "citizen_not_found_card", AsyncMock(side_effect=RuntimeError("render failed")))
+    event = qq_private_message("/玩家 arnotts")
+    async with app.test_matcher(rsi.citizen_cmd) as ctx:
+        bot = ctx.create_bot(base=QQBot, bot_info=BotInfo(id="test", secret=""))
+        ctx.receive_event(bot, event)
+        expected = "未查询到该玩家，请检查输入的ID" if render_fails else Message(MessageSegment.image(b"CITIZEN_NOT_FOUND"))
+        ctx.should_call_send(event, expected)
+
+
+@pytest.mark.parametrize("show_links", [False, True])
+async def test_official_private_citizen_lookup_returns_the_exact_profile_entry(app, fake_service, monkeypatch, show_links):
+    from unittest.mock import AsyncMock
+
+    from nonebot.adapters.qq import Bot as QQBot
+    from nonebot.adapters.qq.config import BotInfo
+
+    from scdata.sources.rsi_web import CitizenAccessDenied
+    from src.plugins import sc_core
+    from src.plugins.sc_query import rsi
+
+    handle = "Test_Pilot"
+    url = "https://robertsspaceindustries.com/citizens/Test_Pilot"
+    reason = "RSI 官网限制了机器人访问，暂时无法确认这名玩家的档案。"
+    lookup = AsyncMock(side_effect=CitizenAccessDenied("RSI 官网", "HTTP 403"))
+    render = AsyncMock(return_value=b"official-entry")
+    monkeypatch.setattr(fake_service, "citizen", lookup)
+    monkeypatch.setattr(fake_service, "settings", Settings(show_links=show_links))
+    monkeypatch.setattr(rsi, "citizen_link_card", render)
+    monkeypatch.setattr(sc_core.config, "sc_official_primary", True)
+    event = qq_private_message("/玩家 Test_Pilot")
+    async with app.test_matcher(rsi.citizen_cmd) as ctx:
+        bot = ctx.create_bot(base=QQBot, bot_info=BotInfo(id="test", secret=""))
+        ctx.receive_event(bot, event)
+        expected = f"{reason}\n玩家 {handle} 的官网入口\n{url}" if show_links else Message(MessageSegment.image(b"official-entry"))
+        ctx.should_call_send(event, expected)
+    lookup.assert_awaited_once_with(handle)
+    if show_links:
+        render.assert_not_awaited()
+    else:
+        render.assert_awaited_once_with(handle, url, reason)
 
 
 async def test_org_card_short_and_full(app: App):

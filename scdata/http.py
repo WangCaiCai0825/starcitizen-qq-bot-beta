@@ -1,13 +1,30 @@
+import sys
 from typing import Any
+from urllib.request import getproxies_environment, proxy_bypass
 
 import httpx
 
 from .config import Settings
 from .errors import DataSourceError
 
+RSI_HOST = "robertsspaceindustries.com"
+
+
+class _WindowsRSIClient(httpx.AsyncClient):
+    def _transport_for_url(self, url: httpx.URL) -> httpx.AsyncBaseTransport:
+        # HTTPX 读取 Windows 注册表中的代理服务器，却没有导入 ProxyOverride。
+        # 每个请求和重定向都按其目标域名匹配，保留系统对主域、子域的独立设置。
+        host = url.host
+        if (host == RSI_HOST or host.endswith("." + RSI_HOST)) and proxy_bypass(host):
+            return self._transport
+        return super()._transport_for_url(url)
+
 
 def create_client(settings: Settings) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    client = httpx.AsyncClient
+    if sys.platform == "win32" and not settings.http_proxy and not getproxies_environment():
+        client = _WindowsRSIClient
+    return client(
         headers={"User-Agent": settings.user_agent},
         timeout=httpx.Timeout(20.0, connect=10.0),
         follow_redirects=True,

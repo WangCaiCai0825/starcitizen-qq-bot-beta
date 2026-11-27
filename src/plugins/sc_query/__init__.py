@@ -3,7 +3,7 @@ from nonebot.plugin import PluginMetadata
 
 require("sc_core")
 
-from . import catalog, hangar, help, lookups, natural, news, rewards, rsi, status, wikelo  # noqa: E402, F401
+from . import catalog, hangar, help, lookups, natural, news, rewards, rsi, status, troubleshooting, wikelo  # noqa: E402, F401
 from .config import Config  # noqa: E402
 from .help import HELP_TEXT  # noqa: E402
 

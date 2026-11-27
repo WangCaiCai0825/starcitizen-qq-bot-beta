@@ -1,7 +1,7 @@
 from nonebot import logger, on_command
 from nonebot.adapters.onebot.v11 import Message, MessageSegment
 
-from scdata.brand import variant
+from scdata.brand import KOOK_ART, asset_uri, variant
 from scdata.card_builder import _brand
 from scdata.cards import render_help_card
 from scdata.renderer import get_renderer
@@ -11,8 +11,11 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "查询",
         [
-            ("/船 <船名> [背景]", "舰船卡片：性能、武器、价格、购买租赁地点；加「背景」附背景介绍"),
-            ("/船 <船名> 详细", "详细资料两张图：价格获取、保险、每门武器 DPS、护盾抗性、装甲、飞行、组件、信号、货舱"),
+            (
+                "/船 <船名>",
+                "例如 /船 黑弯刀，直接收到战斗篇和系统篇两张完整资料卡。有背景资料时附在系统篇。"
+                "概念船和 NPC 舰船各发一张专属卡。旧后缀「背景」「详细」已停用。",
+            ),
             ("/物品 <名称>", "组件、武器、护甲卡片：详细属性、与同尺寸对比、购买地点、蓝图材料和解锁任务（也可以发 /蓝图 <名称>）"),
             ("/<类别> <名称>", "只在某一类里查，如 /舰炮 纷争、/护盾 完全格挡、/量子 Atlas"),
             ("/<类别> [分组]", "某一类的全部型号清单，如 /护盾、/舰炮 S3、/手持武器 狙击、/配件 瞄具、/头盔 重型"),
@@ -22,9 +25,10 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("/价格 <商品>", "价格卡片：最便宜的买入点、出价最高的卖出点、库存与更新时间"),
             ("/路线 <商品>", "利润最高的贸易路线：单位利润、利润率、可买数量"),
             ("/维克洛 [名称/分类]", "维克洛交换合约：分类清单，或某个合约要带的全部材料，例如 /维克洛 游隼、/维克洛 科力晶"),
-            ("/玩家 <RSI 用户名>", "公民档案卡片：头像、徽章、主舰队与职位；用户名是官网主页 /citizens/ 后面那段"),
+            ("/玩家 <RSI 用户名>", "用官网 Handle 查公民档案、徽章和主舰队。官网暂时无法读取时，可从回复中打开该玩家的官网入口"),
             ("/舰队 [SID] [介绍]", "舰队卡片：横幅、人数、方向、简介；不写 SID 显示黑海岸驻斯坦顿分部；加「介绍」附完整介绍、历史、宣言、章程"),
             ("/状态", "RSI 服务器状态（各项服务正常 / 异常）"),
+            ("/排障 <错误码>", "查看原因和处理图卡，例如 /排障 30000。同码多种情况时，按提示在命令末尾加序号。"),
             ("/版本　/众筹", "游戏数据版本、众筹总额"),
             ("/邀请奖励 [人数]　/礼宾 [美元]", "邀请奖励、礼宾奖励的全部档位；带上人数或累计消费，标出已达成和离下一档还差多少"),
             ("/节日 [名字]", "星际公民节日倒计时：航空航天博览会、光灯节、火红节……按北京时间算还有几天"),
@@ -52,15 +56,17 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("/集结 <类型> [人数] [时间] [说明]", "发起集结，例：/集结 采矿 3 今晚21:00 Daymar 缺打手；约了时间会在开始前 10 分钟 @ 所有队员"),
             ("/集结", "查看本群进行中的集结（列表卡片）"),
+            ("/集结名单 [#集结编号]", "查看当前编号。1 号是队长，2 号起是正式队员，候补另排。"),
+            ("/集结队长退出并移交 2", "队长把集结交给当前名单上的 2 号队员并退出。多个集结时用 /集结队长退出并移交 #12 2。"),
             ("/加入 [编号]　/退出 [编号]", "报名 / 取消报名；人满自动 @ 所有人，之后报名的进候补，有人退出自动转正"),
-            ("/结束 [编号]", "结束集结（发起人或群管理）；集结不会自动结束"),
+            ("/结束 [编号]", "现任队长或群管理可手动结束。已约时间的集结在约定开始时间 5 小时后自动解散，解散时不发群消息。未约时间的集结需手动结束。"),
         ],
     ),
 ]
 TIPS = [
     "在群里先 @守岸人号舰载AI 再发指令（输入 / 会弹出指令面板）；名称支持中英文和模糊搜索，匹配到多个结果时 2 分钟内 @守岸人 回复序号即可",
     "集结类型：采矿 打捞 运货 护航 战斗 赏金 医疗 探索；群里只有一个集结时可以不写编号",
-    "新人进群守岸人会自动欢迎；@守岸人 发 o7、30k、理赔、qt、电梯、寄了 会收到她的表情",
+    "@守岸人 发 o7、30k、理赔、qt、电梯、寄了 会收到她的表情",
 ]
 
 HELP_TEXT = "\n".join(
@@ -76,7 +82,17 @@ async def help_image() -> Message | str:
     key = variant()
     if key not in _cached:
         try:
-            _cached[key] = await get_renderer().screenshot(render_help_card(SECTIONS, TIPS, await _brand()))
+            brand = await _brand()
+            if brand:
+                brand["avatar"] = brand["avatar"] or asset_uri("persona-avatar.png", KOOK_ART)
+                if brand["fleet"] and not brand["logo"]:
+                    brand["logo"] = asset_uri("fleet-logo.png", KOOK_ART)
+                if not brand["butterflies"]:
+                    butterfly = asset_uri("butterfly-header.png", KOOK_ART)
+                    if butterfly:
+                        small = asset_uri("butterfly-signature.png", KOOK_ART) or butterfly
+                        brand["butterflies"] = [butterfly, small, small]
+            _cached[key] = await get_renderer().screenshot(render_help_card(SECTIONS, TIPS, brand))
         except Exception:
             logger.exception("帮助卡片渲染失败")
             return HELP_TEXT

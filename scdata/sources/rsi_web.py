@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import httpx
 from bs4 import BeautifulSoup, Tag
 
+from ..errors import DataSourceError
 from ..http import get_text
 
 SOURCE = "RSI 官网"
@@ -16,6 +17,14 @@ BASE = "https://robertsspaceindustries.com"
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_]{1,20}$")
+
+
+class CitizenAccessDenied(DataSourceError):
+    """RSI 拒绝了本次公开公民档案请求。"""
+
+
+def citizen_url(handle: str) -> str:
+    return f"{BASE}/citizens/{handle}"
 
 
 @dataclass(frozen=True)
@@ -102,6 +111,9 @@ def parse_citizen(html: str, handle: str) -> Citizen | None:
     profile = soup.select_one(".profile .info")
     if profile is None:
         return None
+    actual_handle = _labelled(profile).get("Handle name")
+    if not actual_handle or actual_handle.casefold() != handle.casefold():
+        return None
     fields = _labelled(soup)
     first_value = profile.select_one(".entry strong.value")
     badge = profile.select_one(".entry span.value")
@@ -122,7 +134,7 @@ def parse_citizen(html: str, handle: str) -> Citizen | None:
             )
 
     return Citizen(
-        handle=fields.get("Handle name", handle),
+        handle=actual_handle,
         moniker=_text(first_value),
         record=fields.get("UEE Citizen Record"),
         badge=_text(badge),
@@ -131,7 +143,7 @@ def parse_citizen(html: str, handle: str) -> Citizen | None:
         fluency=fields.get("Fluency"),
         main_org=main_org,
         org_hidden=org_hidden,
-        url=f"{BASE}/citizens/{handle}",
+        url=citizen_url(actual_handle),
         avatar=_src(soup.select_one(".profile .thumb img")),
         badge_icon=_src(profile.select_one(".entry img")),
         bio=" ".join(_paragraphs(soup.select_one(".bio .value"))) or None,
@@ -186,10 +198,33 @@ def parse_org(html: str, sid: str) -> Organization | None:
 
 
 async def fetch_citizen(client: httpx.AsyncClient, handle: str) -> Citizen | None:
-    if not HANDLE_RE.match(handle):
+    if not HANDLE_RE.fullmatch(handle):
         return None
-    html = await get_text(client, SOURCE, f"{BASE}/citizens/{handle}")
-    return parse_citizen(html, handle) if html else None
+    try:
+        response = await client.get(citizen_url(handle))
+    except httpx.TimeoutException as e:
+        raise DataSourceError(SOURCE, "请求超时") from e
+    except httpx.HTTPError as e:
+        raise DataSourceError(SOURCE, "网络错误") from e
+
+    url = response.url
+    if url.scheme != "https" or url.host not in {"robertsspaceindustries.com", "www.robertsspaceindustries.com"}:
+        raise DataSourceError(SOURCE, "公民档案请求跳转到了其他站点")
+    if response.status_code in (401, 403):
+        raise CitizenAccessDenied(SOURCE, f"官网拒绝读取公开档案，HTTP {response.status_code}")
+    if response.status_code >= 400 and response.status_code != 404:
+        raise DataSourceError(SOURCE, f"HTTP {response.status_code}")
+    # 官网可能重定向到语言前缀；只有查询对象的档案地址返回 404，才可报查无公开档案。
+    if not re.fullmatch(rf"/(?:[a-z]{{2}}(?:-[a-z]{{2}})?/)?citizens/{re.escape(handle)}/?", url.path, re.I):
+        raise DataSourceError(SOURCE, "官网未返回所查公民的档案页")
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise DataSourceError(SOURCE, f"HTTP {response.status_code}")
+    citizen = parse_citizen(response.text, handle)
+    if citizen is None:
+        raise DataSourceError(SOURCE, "官网页面未能确认该公民的 Handle")
+    return citizen
 
 
 async def fetch_org(client: httpx.AsyncClient, sid: str) -> Organization | None:
