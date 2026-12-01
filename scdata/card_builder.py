@@ -12,7 +12,7 @@ from typing import Any
 import segno
 
 from .blueprints import blueprint_context
-from .brand import brand_context, kook_artwork, variant
+from .brand import card_brand, variant
 from .card_cache import CardCache
 from .cards import _env, concept_card_context, npc_card_context, render_catalog_card, render_item_card, render_ship_card, ship_card_context
 from .catalog import CATEGORIES, MAX_ROWS, Category, Group, build_rows, catalog_entries, paginate
@@ -23,7 +23,7 @@ from .beacons import Beacon
 from .panels import render_panel
 from .renderer import DEFAULT_SCALE, get_renderer
 from .errors import DataSourceError
-from .sources import rsi_store
+from .sources import rsi_store, rsi_web
 from .service import CommodityRef, ItemRef, SCService, VehicleRef
 from .sources.rsi_status import ServerStatus
 from .sources.rsi_web import Citizen, Organization
@@ -42,7 +42,7 @@ def _generated_at() -> str:
     return datetime.now(TZ).strftime("%m-%d %H:%M")
 
 
-async def _brand(svc: SCService | None = None) -> dict | None:
+async def _brand(svc: SCService | None = None, *, local_only: bool = False) -> dict | None:
     """黑海岸 · 守岸人主题的素材；设置成原样式时返回 None（模板按原来的样子画）。"""
     if svc is None:
         from . import get_service
@@ -50,11 +50,11 @@ async def _brand(svc: SCService | None = None) -> dict | None:
         svc = get_service()
     if svc.settings.card_theme != "shore":
         return None
-    return await brand_context(svc)
+    return card_brand()
 
 
 def card_cache(svc: SCService) -> CardCache:
-    return CardCache(svc.settings.cache_dir / "cards")
+    return svc.card_cache
 
 
 async def ship_card(svc: SCService, ref: VehicleRef, story: bool = False) -> bytes | None:
@@ -233,18 +233,44 @@ async def prerender_all(svc: SCService) -> None:
 # ---------- 实时数据的信息卡片（玩家、舰队、状态、价格……），每次现查现画，不缓存 ----------
 
 
-async def _panel(context: dict, scale: float = DEFAULT_SCALE) -> bytes:
+async def _panel(context: dict, scale: float = DEFAULT_SCALE, *, lossless: bool = False) -> bytes:
     context.setdefault("generated_at", _generated_at())
     if "brand" not in context:
         context["brand"] = await _brand()
-    return await get_renderer().screenshot(render_panel(context), scale=scale)
+    return await get_renderer().screenshot(render_panel(context), scale=scale, lossless=lossless)
 
 
 async def _kook_panel(context: dict) -> bytes:
-    brand = await _brand()
-    context["brand"] = kook_artwork(brand) if brand else None
-    context["kook_panel"] = True
     return await _panel(context)
+
+
+async def _official_panel(context: dict) -> bytes:
+    """官网播报和查询共用本机模板、品牌图片及北京时间页脚。"""
+    from .beacons import TZ
+
+    brand = await _brand(local_only=True)
+    context.update(official_panel=True,
+                   generated_at=f"{datetime.now(TZ):%Y-%m-%d %H:%M} 北京时间",
+                   brand=brand)
+    return await _panel(context)
+
+
+async def official_brief_card(message: str) -> bytes:
+    return await _official_panel(panels.official_brief_context(message))
+
+
+QueryCard = bytes | str | tuple[bytes | None, str]
+
+
+async def _official_query(context: dict, *, with_text: bool = False) -> QueryCard:
+    try:
+        image = await _official_panel(context)
+    except Exception:
+        logger.exception("官网查询卡片渲染失败，返回已取得的数据")
+        image = None
+    if with_text:
+        return image, panels.official_query_text(context)
+    return image if image is not None else panels.official_query_text(context)
 
 
 async def citizen_not_found_card() -> bytes:
@@ -263,12 +289,20 @@ async def citizen_card(svc: SCService, c: Citizen) -> bytes:
 
 
 async def citizen_link_card(handle: str, url: str, reason: str) -> bytes:
+    return await _rsi_entry_card("RSI 公民档案", "查询的玩家 Handle", handle, url, reason)
+
+
+async def org_link_card(sid: str, url: str, reason: str) -> bytes:
+    return await _rsi_entry_card("RSI 舰队档案", "舰队 SID", sid, url, reason)
+
+
+async def _rsi_entry_card(title: str, label: str, value: str, url: str, reason: str) -> bytes:
     qr = segno.make_qr(url, error="m").png_data_uri(scale=6, border=4)
     return await _panel({
-        "title": "RSI 公民档案",
+        "title": title,
         "subtitle": reason,
         "facts": [
-            {"k": "查询的玩家 Handle", "v": handle, "wide": True, "stars": None},
+            {"k": label, "v": value, "wide": True, "stars": None},
             {"k": "官网地址", "v": url, "wide": True, "stars": None},
         ],
         "sections": [{
@@ -281,12 +315,23 @@ async def citizen_link_card(handle: str, url: str, reason: str) -> bytes:
     })
 
 
+async def _org_logo(svc: SCService, url: str | None) -> str | None:
+    original = rsi_web.org_logo_original(url)
+    if original:
+        image = await svc.image_data_uri(original)
+        if image:
+            return image
+    return await svc.image_data_uri(url)
+
+
 async def org_card(svc: SCService, o: Organization, full: bool = False, notice: str | None = None) -> bytes:
-    logo, banner = await asyncio.gather(svc.image_data_uri(o.logo), svc.image_data_uri(o.banner))
-    context = panels.org_context(o, logo, banner, full)
+    logo, banner, background = await asyncio.gather(
+        _org_logo(svc, o.logo), svc.image_data_uri(o.banner), svc.image_data_uri(o.background),
+    )
+    context = panels.org_context(o, logo, banner, full, background=background)
     if notice:
         context.update(notice=notice, notice_level="good")
-    return await _panel(context)
+    return await _panel(context, scale=2, lossless=True)
 
 
 async def status_card(status: ServerStatus) -> bytes:
@@ -390,7 +435,11 @@ async def exec_hangar_card() -> bytes:
 
 async def _upgrade_zh(svc: SCService, ships: list) -> dict[str, str]:
     names = {s.name for s in ships}
-    zh = await asyncio.gather(*(svc.ship_zh(n) for n in names))
+    try:
+        zh = await asyncio.gather(*(svc.ship_zh(n) for n in names))
+    except DataSourceError:
+        # RSI 商品已有英文原名，中文名称索引暂不可用时仍能列出报价。
+        return {}
     return {n: z for n, z in zip(names, zh) if z}
 
 
@@ -412,13 +461,14 @@ async def resolve_upgrade_ship(svc: SCService, ships: list, text: str):
     return min(contains, key=lambda s: len(s.name)) if contains else None
 
 
-async def wbccu_card(svc: SCService) -> bytes:
+async def wbccu_card(svc: SCService, *, with_text: bool = False) -> QueryCard:
     """/wbccu：官网在售的打折战争债券（WB）升级。"""
     from .beacons import TZ
 
     ships = await svc.upgrade_ships()
     wb = [s for s in ships if s.warbond]
-    return await _panel(panels.ccu_wb_context(ships, await _upgrade_zh(svc, wb), datetime.now(TZ)))
+    return await _official_query(panels.ccu_wb_context(ships, await _upgrade_zh(svc, wb), datetime.now(TZ)),
+                                 with_text=with_text)
 
 
 # 官网套装名里常见的版本词（前面的船名查得到中文、后面这个词查不到时用）
@@ -428,16 +478,19 @@ _STORE_WORD_ZH = {"complete": "全模块套装", "hospital": "医疗版", "refin
 
 async def store_ship_zh(svc: SCService, name: str) -> str | None:
     """官网商品的船名 → 中文；整个名字查不到时，取最长的能查到的前缀，后面的版本词照译或保留英文。"""
-    if zh := await svc.ship_zh(name):
-        return zh
-    words = name.split()
-    for i in range(len(words) - 1, 0, -1):
-        if zh := await svc.ship_zh(" ".join(words[:i])):
-            return f"{zh} " + " ".join(_STORE_WORD_ZH.get(w.casefold(), w) for w in words[i:])
+    try:
+        if zh := await svc.ship_zh(name):
+            return zh
+        words = name.split()
+        for i in range(len(words) - 1, 0, -1):
+            if zh := await svc.ship_zh(" ".join(words[:i])):
+                return f"{zh} " + " ".join(_STORE_WORD_ZH.get(w.casefold(), w) for w in words[i:])
+    except DataSourceError:
+        return None
     return None
 
 
-async def warbond_card(svc: SCService) -> bytes:
+async def warbond_card(svc: SCService, *, with_text: bool = False) -> QueryCard:
     """/wb：官网现在的战争债券 —— 整船 WB 和 WB 升级，两边都现查。"""
     from .beacons import TZ
 
@@ -448,9 +501,9 @@ async def warbond_card(svc: SCService) -> bytes:
     zh_list = await asyncio.gather(*(store_ship_zh(svc, n) for n in names))
     urls = list({s.image for s in wb_store if s.image})
     uris = await asyncio.gather(*(svc.image_data_uri(u) for u in urls))
-    return await _panel(panels.warbond_context(
+    return await _official_query(panels.warbond_context(
         store, upgrades, {n: z for n, z in zip(names, zh_list) if z},
-        {u: d for u, d in zip(urls, uris) if d}, datetime.now(TZ)))
+        {u: d for u, d in zip(urls, uris) if d}, datetime.now(TZ)), with_text=with_text)
 
 
 async def ccu_card(svc: SCService, query: str = "") -> bytes | str:
@@ -478,7 +531,7 @@ async def ccu_card(svc: SCService, query: str = "") -> bytes | str:
 
 
 async def news_card(svc: SCService, notes_limit: int = 5, links_limit: int = 5, title: str = "官方更新",
-                    notes: list | None = None, links: list | None = None) -> bytes:
+                    notes: list | None = None, links: list | None = None, *, with_text: bool = False) -> QueryCard:
     """官方更新卡片：最近的补丁说明和 Comm-Link；推送时传入新出的那几条。"""
     from .beacons import TZ
 
@@ -486,14 +539,14 @@ async def news_card(svc: SCService, notes_limit: int = 5, links_limit: int = 5, 
     links = (await svc.commlinks())[:links_limit] if links is None else links
     uris = await asyncio.gather(*(svc.image_data_uri(l.image) for l in links))
     images = {l.image: u for l, u in zip(links, uris) if l.image and u}
-    return await _panel(panels.news_context(notes, links, images, datetime.now(TZ), title))
+    return await _official_query(panels.news_context(notes, links, images, datetime.now(TZ), title), with_text=with_text)
 
 
-async def patch_summary_card(note: Any, summary: Any) -> bytes:
+async def patch_summary_card(note: Any, summary: Any, *, with_text: bool = False) -> QueryCard:
     """补丁说明的中文翻译总结卡片。"""
     from .beacons import TZ
 
-    return await _panel(panels.patch_summary_context(note, summary, datetime.now(TZ)))
+    return await _official_query(panels.patch_summary_context(note, summary, datetime.now(TZ)), with_text=with_text)
 
 
 async def manufacturer_card(svc: SCService, query: str = "") -> bytes | str:
@@ -534,7 +587,7 @@ async def say_card(
     items: list[str] | None = None,
     hint: str | None = None,
 ) -> bytes:
-    """Q 版守岸人加对话气泡。mood 是 MOODS 之一。"""
+    """用统一卡片显示成员动态、操作提示和候选列表，保留相应的守岸人表情。"""
     from .brand import asset_uri
 
     mood = mood_for(mood if mood in MOODS else "think")
@@ -545,7 +598,8 @@ async def say_card(
         lines=lines or [],
         items=items or [],
         hint=hint,
-        brand=await _brand(),
+        brand=await _brand(local_only=True),
+        generated_at=_generated_at(),
     )
     return await get_renderer().screenshot(html)
 

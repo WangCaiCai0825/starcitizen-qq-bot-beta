@@ -1,8 +1,12 @@
+from html import escape
+
 import httpx
 import pytest
 
 from scdata.errors import DataSourceError
-from scdata.sources.rsi_web import BASE, CitizenAccessDenied, fetch_citizen, parse_citizen, parse_org
+from scdata.sources.rsi_web import (
+    BASE, CitizenAccessDenied, fetch_citizen, fetch_org, org_logo_original, parse_citizen, parse_org,
+)
 
 # 按 RSI 官网页面结构手写的精简版 HTML
 CITIZEN_VISIBLE_ORG = """
@@ -118,3 +122,104 @@ def test_parse_org():
     assert (o.primary_focus, o.secondary_focus) == ("Trading", "Mining")
     assert not o.exclusive
     assert o.url.endswith("/orgs/TESTORG")
+    assert o.background is None
+
+
+@pytest.mark.parametrize(("style", "expected"), [
+    ("background-image:url('https://theverse.robertsspaceindustries.com/a/background_blur.jpg');",
+     "https://theverse.robertsspaceindustries.com/a/background_blur.jpg"),
+    ('color: black; BACKGROUND-IMAGE: url( "/media/a/Bg.png?v=2" ) !important;', f"{BASE}/media/a/Bg.png?v=2"),
+    ("background-image:url(./graphics/bg.jpg)", f"{BASE}/en/orgs/graphics/bg.jpg"),
+    ("background-image:url(//static.robertsspaceindustries.com/art/bg.webp)", "https://static.robertsspaceindustries.com/art/bg.webp"),
+    ("background-image:none;", None),
+    ("background-image:url(https://theverse.robertsspaceindustries.com.example/bg.jpg)", None),
+    ("background-image:url(http://theverse.robertsspaceindustries.com/bg.jpg)", None),
+    ("background-image:url(https://static.robertsspaceindustries.com:8443/bg.png)", None),
+    ("background-image:url(../../login)", None),
+    ("background-image:url(https://[invalid/bg.jpg)", None),
+])
+def test_org_extracts_only_official_page_background(style, expected):
+    html = (f'<div id="post-background" style="{escape(style, quote=True)}"></div>'
+            '<div style="background-image:url(/media/unrelated.jpg)"></div>' + ORG_PAGE)
+    org = parse_org(html, "TESTORG")
+    assert org is not None and org.background == expected and org.banner is None
+
+
+def test_org_logo_original_preserves_asset_and_version():
+    original = org_logo_original(f"{BASE}/media/x1xc0zal85c71r/logo/125848202-Logo.png?v=2")
+    assert original == f"{BASE}/media/x1xc0zal85c71r/source/125848202-Logo.png?v=2"
+
+
+@pytest.mark.parametrize("url", [None, f"{BASE}/static/default-logo.png",
+    f"{BASE}/media/hash/source/logo.png", "https://other.example/media/hash/logo/logo.png",
+    "https://robertsspaceindustries.com.example/media/hash/logo/logo.png"])
+def test_org_logo_original_only_for_rsi_logo_renditions(url):
+    assert org_logo_original(url) is None
+
+
+async def _fetch_test_org(status=200, body=ORG_PAGE, redirect=None):
+    requests = []
+
+    def serve(request):
+        requests.append(str(request.url))
+        if redirect and request.url.path == "/en/orgs/TESTORG":
+            return httpx.Response(302, headers={"location": redirect})
+        assert redirect or str(request.url) == f"{BASE}/en/orgs/TESTORG"
+        return httpx.Response(status, text=body)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve), follow_redirects=True) as client:
+        try:
+            return await fetch_org(client, "testorg")
+        finally:
+            assert requests.count(f"{BASE}/en/orgs/TESTORG") == 1
+
+
+async def test_fetch_org_uses_canonical_address_and_distinguishes_missing():
+    org = await _fetch_test_org()
+    assert org and org.sid == "TESTORG" and org.url == f"{BASE}/en/orgs/TESTORG"
+    assert await _fetch_test_org(404) is None
+
+
+@pytest.mark.parametrize(("status", "body", "redirect"), [
+    (403, "", None),
+    (503, "", None),
+    (404, "", f"{BASE}/login"),
+    (404, "", f"{BASE}/en/orgs/OTHER"),
+    (404, "", "https://example.org/orgs/testorg"),
+    (200, ORG_PAGE.replace("TESTORG", "OTHER"), None),
+    (200, ORG_PAGE.replace('class="symbol"', 'class="other"'), None),
+    (200, "<h1>Maintenance</h1>", None),
+])
+async def test_fetch_org_rejects_unconfirmed_results(status, body, redirect):
+    with pytest.raises(DataSourceError):
+        await _fetch_test_org(status, body, redirect)
+
+
+@pytest.mark.parametrize(("failure", "expected_attempts"), [(httpx.ReadTimeout, 1), (httpx.ConnectError, 2)])
+async def test_fetch_org_reports_network_errors(failure, expected_attempts):
+    attempts = 0
+
+    def fail(request):
+        nonlocal attempts
+        attempts += 1
+        raise failure("unavailable", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
+        with pytest.raises(DataSourceError):
+            await fetch_org(client, "TESTORG")
+    assert attempts == expected_attempts
+
+
+async def test_fetch_org_recovers_after_one_disconnect():
+    attempts = 0
+
+    def serve(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.RemoteProtocolError("peer closed connection", request=request)
+        return httpx.Response(200, text=ORG_PAGE)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
+        org = await fetch_org(client, "TESTORG")
+    assert attempts == 2 and org and org.sid == "TESTORG"

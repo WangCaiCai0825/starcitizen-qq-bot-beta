@@ -53,17 +53,20 @@
   .story p { font-size: 16px; line-height: 1.8; color: #cfd9ea; text-indent: 2em; padding: 6px 0; }
 {% if brand %}
 {% include '_shore.css' %}
-  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
 {% endif %}
 </style>
 </head>
 <body>
-  {% if image %}<div class="hero">{{ deco.brand_bar(brand, "物品档案") }}{{ deco.butterflies(brand) }}<img src="{{ image }}"></div>{% else %}{{ deco.strip(brand, "物品档案") }}{% endif %}
+  {% if brand %}
+  {{ deco.asset_header(brand, zh_name or en_name, en_name if zh_name else none, manufacturer, image) }}
+  {% else %}
+  {% if image %}<div class="hero"><img src="{{ image }}"></div>{% endif %}
   <div class="head {% if not image %}plain{% endif %}">
     <h1>{{ zh_name or en_name }}</h1>
     {% if zh_name %}<div class="en">{{ en_name }}</div>{% endif %}
     {% if manufacturer %}<div class="manu">{{ manufacturer }}</div>{% endif %}
   </div>
+  {% endif %}
   <div class="content">
     <div class="tags">{% for t in tags %}<span class="tag">{{ t }}</span>{% endfor %}</div>
     {% if same_name %}<div class="same-name">{{ same_name }}</div>{% endif %}
@@ -133,10 +136,10 @@
     <div class="panel story">{% for para in story %}<p>{{ para }}</p>{% endfor %}</div>
     {% endif %}
 
-    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX</div>{% endif %}
+    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX{% if version %} · {{ version }}{% endif %}</div>{% endif %}
     <div class="footer">
       <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki · UEX{% endif %}</span>
-      <span>{{ version }}{% if generated_at %} · 生成于 {{ generated_at }}{% endif %}</span>
+      <span>{% if not brand and version %}{{ version }}{% if generated_at %} · {% endif %}{% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
     </div>
   </div>
 </body>

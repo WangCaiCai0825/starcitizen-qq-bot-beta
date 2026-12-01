@@ -54,17 +54,11 @@ def test_parse_commlinks_and_patch_notes():
     assert [(n.id, n.version, n.channel) for n in notes] == [("2", "4.10.3", "PTU"), ("1", "4.10.2", "LIVE")]
 
 
-def test_news_fresh_items_and_ccu_path():
+def test_ago_text_and_ccu_path():
     from datetime import datetime
     from types import SimpleNamespace as NS
 
     from scdata.panels import _ago_text, ccu_path_context
-    from src.plugins.sc_query.news import fresh_items
-
-    state = {}
-    items = [NS(id="2"), NS(id="1")]
-    assert fresh_items(state, "k", items) == []  # 第一次只记录
-    assert [i.id for i in fresh_items(state, "k", [NS(id="3")] + items)] == ["3"]
     assert _ago_text("12 hours ago") == "12 小时前" and _ago_text("a day ago") == "1 天前"
     src = NS(name="Cutlass Black", msrp=110.0)
     dst = NS(name="Carrack", msrp=600.0, standard=600.0, warbond=560.0, limited=False, stock=None)

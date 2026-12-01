@@ -4,8 +4,10 @@ from nonebot.adapters.qq.exception import ActionFailed, ApiNotAvailable
 from nonebot.params import CommandArg
 
 from scdata import DataSourceError, get_service
-from scdata.card_builder import CITIZEN_NOT_FOUND, citizen_card, citizen_link_card, citizen_not_found_card, org_card
-from scdata.sources.rsi_web import HANDLE_RE, SID_RE, CitizenAccessDenied, citizen_url
+from scdata.beacons import TZ
+from scdata.card_builder import CITIZEN_NOT_FOUND, citizen_card, citizen_link_card, citizen_not_found_card, org_card, org_link_card
+from scdata.formatters import organization
+from scdata.sources.rsi_web import HANDLE_RE, SID_RE, CitizenAccessDenied, citizen_url, org_url
 
 from .cards import panel_image, say
 from .common import guard
@@ -83,7 +85,7 @@ async def _org(args: Message = CommandArg()) -> None:
         sid, full, notice = HOME_FLEET_SID, bool(text), HOME_FLEET_WELCOME
     else:
         sid, full = _org_options(text)
-    if not SID_RE.match(sid):
+    if not SID_RE.fullmatch(sid):
         await org_cmd.finish(
             await say(
                 "think",
@@ -92,9 +94,31 @@ async def _org(args: Message = CommandArg()) -> None:
             )
         )
     svc = get_service()
-    org = await guard(org_cmd, svc.org(sid))
+    sid = sid.upper()
+    try:
+        org = await svc.org(sid)
+    except DataSourceError as error:
+        reason = f"暂时无法读取 RSI 舰队档案（{error.detail or '官网未返回资料'}）。"
+        logger.warning("舰队 {} 官网读取失败：{}", sid, error.detail)
+        entry = await panel_image(org_link_card(sid, org_url(sid), reason), "舰队官网入口")
+        if isinstance(entry, Message):
+            try:
+                await org_cmd.finish(entry)
+            except (ActionFailed, ApiNotAvailable):
+                logger.warning("QQ 未接受舰队官网入口卡，改发文字")
+        await org_cmd.finish(f"{reason}\n可在 RSI 官网的「组织」页面搜索 SID：{sid}。")
     if org is None:
         await org_cmd.finish(
             await say("cry", f"官网上没有找到 SID 为「{sid.upper()}」的舰队", ["SID 是官网舰队页地址 /orgs/ 后面那一段"])
         )
-    await org_cmd.finish(await guard(org_cmd, panel_image(org_card(svc, org, full, notice), f"舰队 {sid}")))
+    if org.cached_at is not None:
+        stamp = org.cached_at.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
+        notice = f"官网暂时无法刷新，以下为 {stamp}（北京时间）保存的官网资料。" + (notice or "")
+    image = await panel_image(org_card(svc, org, full, notice), f"舰队 {sid}")
+    if isinstance(image, Message):
+        try:
+            await org_cmd.finish(image)
+        except (ActionFailed, ApiNotAvailable):
+            logger.warning("QQ 未接受舰队 {} 资料卡，改发文字", sid)
+    summary = organization(org, show_links=False)
+    await org_cmd.finish(f"{summary}\n{notice}" if notice else summary)

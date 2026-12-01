@@ -555,9 +555,10 @@ def render_ship_card(context: dict[str, Any]) -> str:
 
 
 def render_help_card(
-    sections: list[tuple[str, list[tuple[str, str]]]], tips: list[str], brand: dict[str, Any] | None = None
+    sections: list[tuple[str, list[tuple[str, str]]]], tips: list[str], brand: dict[str, Any] | None = None,
+    *, generated_at: str | None = None,
 ) -> str:
-    return _env.get_template("help.html").render(sections=sections, tips=tips, brand=brand)
+    return _env.get_template("help.html").render(sections=sections, tips=tips, brand=brand, generated_at=generated_at)
 
 
 def render_catalog_card(

@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 import pytest
-from bs4 import BeautifulSoup
 
 from scdata.troubleshooting import load_catalog
 
@@ -82,23 +81,3 @@ def test_exact_numeric_bounds_and_help(library):
 def test_every_record_id_opens_its_own_card(library):
     for record in library.entries:
         assert library.resolve(record["id"]).entry is record
-
-
-def test_bundled_catalog_matches_shipped_cards(tmp_path, monkeypatch):
-    from scdata.troubleshooting_cards import CARD_DIR
-
-    monkeypatch.chdir(tmp_path)
-    catalog = load_catalog()
-    assert catalog.resolve("30000").entry["id"] == "SC-002"
-    assert {entry["id"] for entry in catalog.entries} == {path.stem for path in CARD_DIR.glob("*.jpg")}
-
-
-def test_public_card_embeds_only_its_source_qr():
-    from scdata.troubleshooting_cards import card_html
-
-    catalog = load_catalog()
-    doc = BeautifulSoup(card_html(catalog.resolve("30000").entry, catalog.checked_at), "html.parser")
-    images = doc.select("img")
-    assert len(images) == 1
-    assert images[0].get("class") == ["qr"]
-    assert images[0]["src"].startswith("data:image/png;base64,")

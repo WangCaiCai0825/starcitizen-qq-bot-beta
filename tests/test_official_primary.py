@@ -3,7 +3,7 @@
 import pytest
 from nonebot.adapters.onebot.v11 import Bot as OneBot
 from nonebot.adapters.qq import Bot as QQBot
-from nonebot.adapters.qq import GroupAtMessageCreateEvent, GroupMemberAddEvent
+from nonebot.adapters.qq import GroupAtMessageCreateEvent, GroupMemberAddEvent, GroupMemberRemoveEvent
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ async def test_push_tries_official_first_then_napcat(primary, monkeypatch: pytes
     from scdata import brand
     from src.plugins import sc_core
 
-    group = 100000001
+    group = 910123001
     assert brand.official_group_openid(group)
     napcat, official = FakeOneBot(), FakeQQBot(fail=True)
     monkeypatch.setattr(nonebot, "get_bots", lambda: {"n": napcat, "q": official})
@@ -76,23 +76,79 @@ async def test_push_tries_official_first_then_napcat(primary, monkeypatch: pytes
     assert len(official2.sent) == 1 and napcat2.sent == []  # 官方机器人发得出去就不用小号
 
 
-async def test_group_member_join_is_silent_by_default(primary):
+async def test_group_member_join_and_leave_are_silent_by_default(primary):
     from scdata import brand
     from src.plugins import sc_social
 
     bot = FakeQQBot()
     for group_openid in (*brand.official_groups(), "UNKNOWN_GROUP"):
-        event = GroupMemberAddEvent.model_validate({
+        member_event = {
             "timestamp": "2026-11-27T12:00:00+08:00",
             "group_openid": group_openid,
-            "member_openid": "NEW_MEMBER",
-            "event_id": "JOIN",
-        })
-        await sc_social._official_welcome(bot, event)
+            "member_openid": "MEMBER",
+        }
+        await sc_social._official_welcome(bot, GroupMemberAddEvent.model_validate({**member_event, "event_id": "JOIN"}))
+        await sc_social._official_farewell(bot, GroupMemberRemoveEvent.model_validate({**member_event, "event_id": "LEAVE"}))
     assert bot.sent == []
 
 
-async def test_welcome_official_first_napcat_backs_off(primary, monkeypatch: pytest.MonkeyPatch, welcome_enabled):
+@pytest.mark.parametrize("mapped", [True, False])
+async def test_takeover_member_notices_only_reach_target_once(primary, monkeypatch, mapped):
+    from scdata import brand
+    from src.plugins import sc_social
+
+    bot = FakeQQBot()
+    other_bot = FakeQQBot()
+    group = next(iter(brand.official_groups())) if mapped else "UNMAPPED_TARGET"
+    active = False
+    monkeypatch.setattr(sc_social, "handling_members", lambda b, g: active and b is bot and g == group)
+    monkeypatch.setattr(sc_social, "_takeover_events", {})
+
+    async def card(mood, title, lines):
+        return title
+
+    monkeypatch.setattr(sc_social, "_card", card)
+    fields = {"timestamp": "2026-11-27T12:00:00+08:00", "member_openid": "MEMBER"}
+    join = GroupMemberAddEvent.model_validate({**fields, "group_openid": group, "event_id": "joined"})
+    leave = GroupMemberRemoveEvent.model_validate({**fields, "group_openid": group})
+    elsewhere = GroupMemberAddEvent.model_validate({**fields, "group_openid": "OTHER", "event_id": "other"})
+    await sc_social._official_welcome(bot, join)
+    assert not bot.sent
+
+    active = True
+    await sc_social._official_welcome(other_bot, join)
+    await sc_social._official_welcome(bot, elsewhere)
+    for _ in range(2):
+        await sc_social._official_welcome(bot, join)
+        await sc_social._official_farewell(bot, leave)
+    assert not other_bot.sent
+    assert len(bot.sent) == 2
+    assert [msg["group_openid"] for msg in bot.sent] == [group, group]
+    assert all("event_id" not in msg for msg in bot.sent)
+    assert "欢迎" in bot.sent[0]["message"] and "离开" in bot.sent[1]["message"]
+
+
+async def test_primary_returns_while_takeover_card_renders(primary, monkeypatch):
+    from src.plugins import sc_social
+
+    online = False
+
+    async def card(mood, title, lines):
+        nonlocal online
+        online = True
+        return title
+
+    monkeypatch.setattr(sc_social, "handling_members", lambda bot, group: not online)
+    monkeypatch.setattr(sc_social, "_takeover_events", {})
+    monkeypatch.setattr(sc_social, "_card", card)
+    event = GroupMemberAddEvent.model_validate({"group_openid": "TARGET", "member_openid": "M",
+                                               "event_id": "JOIN", "timestamp": "2026-11-27T12:00:00+08:00"})
+    bot = FakeQQBot()
+    await sc_social._official_welcome(bot, event)
+    assert online and not bot.sent
+
+
+async def test_welcome_official_first_napcat_backs_off(primary, monkeypatch: pytest.MonkeyPatch, welcome_enabled, farewell_enabled):
     from types import SimpleNamespace as NS
 
     from scdata import brand
@@ -108,7 +164,7 @@ async def test_welcome_official_first_napcat_backs_off(primary, monkeypatch: pyt
     monkeypatch.setattr(sc_social, "napcat_online", napcat_online)
     monkeypatch.setattr(sc_social, "OFFICIAL_WAIT_SECONDS", 0)
     sc_social._official_sent.clear()
-    group = 100000002
+    group = 910123002
     openid = brand.official_group_openid(group)
     assert not await sc_social.official_did("welcome", group)  # 官方机器人还没发，小号要补
 

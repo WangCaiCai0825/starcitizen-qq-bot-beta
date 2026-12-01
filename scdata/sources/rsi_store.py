@@ -61,7 +61,12 @@ _FILTER_QUERY = """query filterShips($fromId: Int, $toFilters: [FilterConstraint
 
 
 def _rows(data: Any, key: str) -> Any:
-    return (((data or [{}])[0].get("data") or {}).get(key)) if isinstance(data, list) and data else None
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return None
+    result = data[0]
+    if result.get("errors") or not isinstance(result.get("data"), dict):
+        return None
+    return result["data"].get(key)
 
 
 def live_skus(data: Any) -> dict[int, dict[str, Any]]:
@@ -92,21 +97,82 @@ def parse_upgrade_ships(data: Any, live: dict[int, dict[str, Any]] | None = None
     return ships
 
 
-async def upgrade_ships(client: httpx.AsyncClient) -> list[UpgradeShip]:
-    """官网升级商店此刻的情况：先拿全部舰船，再以最便宜的船为起点问官网能升级到哪些船，只认那里列出来的。"""
+async def _upgrade_catalog(client: httpx.AsyncClient) -> tuple[list, list]:
+    """从同一公开商店会话获取型号表和可见的升级目标，供查询、监控共用。"""
     await _post(client, "/api/ship-upgrades/setContextToken", {})
     data = await _post(client, "/pledge-store/api/upgrade/graphql",
                        [{"operationName": "initShipUpgrade", "variables": {}, "query": _SHIPS_QUERY}])
-    rows = [s for s in _rows(data, "ships") or [] if s.get("msrp")]
+    ships = _rows(data, "ships")
+    if not isinstance(ships, list) or not all(isinstance(s, dict) and s.get("id") is not None for s in ships):
+        raise DataSourceError(SOURCE, "升级商店没有返回有效的舰船列表")
+    rows = [s for s in ships if s.get("msrp")]
     if not rows:
         raise DataSourceError(SOURCE, "升级商店没有返回舰船列表")
     cheapest = min(rows, key=lambda s: s["msrp"])
     filtered = await _post(client, "/pledge-store/api/upgrade/graphql", [{
         "operationName": "filterShips", "query": _FILTER_QUERY,
         "variables": {"fromId": int(cheapest["id"]), "toFilters": []}}])
-    if not isinstance(filtered, list) or not filtered or filtered[0].get("errors") or _rows(filtered, "to") is None:
+    targets = _rows(filtered, "to")
+    if not isinstance(targets, dict) or not isinstance(targets.get("ships"), list) or not targets["ships"]:
         raise DataSourceError(SOURCE, "升级商店没有返回可升级的舰船")
+    return data, filtered
+
+
+async def upgrade_ships(client: httpx.AsyncClient) -> list[UpgradeShip]:
+    """官网升级商店此刻可购买的普通升级与 WB 升级。"""
+    data, filtered = await _upgrade_catalog(client)
     return parse_upgrade_ships(data, live_skus(filtered))
+
+
+@dataclass(frozen=True)
+class WarbondUpgrade:
+    sku_id: int
+    name: str
+    price: float  # 目标舰 WB 估值，购买升级的差额另取决于起点舰
+    status: str
+
+
+def warbond_offers(data: Any, filtered: Any) -> list[WarbondUpgrade]:
+    """仅采纳升级工具列出的 SKU，拿初始化目录补足名称，不能用历史条目判断在售。"""
+    ships = _rows(data, "ships")
+    targets = _rows(filtered, "to")
+    incomplete = DataSourceError(SOURCE, "升级商品清单不完整")
+    if not isinstance(ships, list) or not ships or not isinstance(targets, dict) or not isinstance(targets.get("ships"), list) or not targets["ships"]:
+        raise incomplete
+    known = {}
+    for ship in ships:
+        if not isinstance(ship, dict) or ship.get("id") is None or not ship.get("name") or not isinstance(ship.get("skus"), list):
+            raise incomplete
+        for sku in ship["skus"]:
+            if not isinstance(sku, dict) or sku.get("id") is None or not sku.get("title") or sku["id"] in known:
+                raise incomplete
+            known[sku["id"]] = ship["id"], ship["name"], sku["title"]
+    offers = []
+    seen = set()
+    for target in targets["ships"]:
+        if not isinstance(target, dict) or not isinstance(target.get("skus"), list) or not target["skus"]:
+            raise incomplete
+        for sku in target["skus"]:
+            sku_id = sku.get("id") if isinstance(sku, dict) else None
+            if sku_id not in known or sku_id in seen or known[sku_id][0] != target.get("id"):
+                raise incomplete
+            seen.add(sku_id)
+            _, name, title = known[sku_id]
+            if "warbond" not in title.casefold():
+                continue
+            if (type(sku.get("available")) is not bool or type(sku.get("unlimitedStock")) is not bool
+                    or type(sku.get("price")) is not int or sku["price"] <= 0):
+                raise incomplete
+            stock = sku.get("availableStock")
+            status = "available" if sku["available"] else "unavailable"
+            if not sku["unlimitedStock"] and stock == 0:
+                status = "sold_out"
+            offers.append(WarbondUpgrade(sku_id, name, sku["price"] / 100, status))
+    return offers
+
+
+async def warbond_upgrades(client: httpx.AsyncClient) -> list[WarbondUpgrade]:
+    return warbond_offers(*await _upgrade_catalog(client))
 
 
 # ---------- 官网商店的整船（Standalone Ships）----------
@@ -167,21 +233,38 @@ def parse_standalone_ships(data: Any) -> tuple[list[StoreShip], int]:
 async def standalone_ships(client: httpx.AsyncClient) -> list[StoreShip]:
     """官网商店现在在卖的全部整船（普通版和 WB 版都有）。"""
     ships: list[StoreShip] = []
-    for page in range(1, 6):
+    seen = set()
+    expected = None
+    page = 1
+    while True:
         data = await _post(client, "/graphql", [{
             "operationName": "GetBrowseSkusStandaloneShipByFilter", "query": _STANDALONE_QUERY,
             "variables": {"storeFront": "pledge", "query": {
                 "page": page, "limit": _STORE_PAGE, "skus": {"products": [STANDALONE_PRODUCT]},
                 "sort": {"field": "weight", "direction": "desc"}}},
         }])
-        if isinstance(data, list) and data and data[0].get("errors"):
-            raise DataSourceError(SOURCE, "商店查询被拒绝")
+        store = _rows(data, "store")
+        listing = store.get("listing") if isinstance(store, dict) else None
+        raw = listing.get("resources") if isinstance(listing, dict) else None
+        if not isinstance(raw, list) or not raw or type(listing.get("totalCount")) is not int:
+            raise DataSourceError(SOURCE, "商店没有返回完整的整船列表")
+        for entry in raw:
+            stock = entry.get("stock") if isinstance(entry, dict) else None
+            if (not isinstance(stock, dict) or not entry.get("id") or type(entry.get("isWarbond")) is not bool
+                    or type(stock.get("available")) is not bool or type(stock.get("unlimited")) is not bool):
+                raise DataSourceError(SOURCE, "整船商品缺少有效的型号或库存信息")
         rows, total = parse_standalone_ships(data)
+        ids = {s.id for s in rows}
+        if len(rows) != len(raw) or len(ids) != len(rows) or seen.intersection(ids) or (expected is not None and total != expected):
+            raise DataSourceError(SOURCE, "整船商店在分页时发生变化")
+        expected = total
+        seen.update(ids)
         ships += rows
-        if not rows or len(ships) >= total:
+        if len(ships) == expected:
             break
-    if not ships:
-        raise DataSourceError(SOURCE, "商店没有返回整船列表")
+        if len(ships) > expected:
+            raise DataSourceError(SOURCE, "整船商品数与目录总数不符")
+        page += 1
     return ships
 
 
@@ -261,9 +344,9 @@ def parse_patch_notes(data: Any) -> list[PatchNote]:
     return sorted(notes, key=lambda n: -n.created)
 
 
-async def patch_notes(client: httpx.AsyncClient) -> list[PatchNote]:
+async def patch_notes(client: httpx.AsyncClient, page: int = 1) -> list[PatchNote]:
     data = await _post(client, "/api/spectrum/forum/channel/threads",
-                       {"channel_id": PATCH_NOTES_CHANNEL, "page": 1, "sort": "newest", "label_id": None})
+                       {"channel_id": PATCH_NOTES_CHANNEL, "page": page, "sort": "newest", "label_id": None})
     if not data or not data.get("success"):
         raise DataSourceError(SOURCE, "补丁说明没有返回内容")
     return parse_patch_notes(data)

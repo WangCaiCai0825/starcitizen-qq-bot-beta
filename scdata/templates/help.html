@@ -5,81 +5,73 @@
 <meta charset="utf-8">
 <style>
 {% include '_theme.css' %}
-  .header {
-    padding: 30px 28px 22px;
-    background: linear-gradient(135deg, #12284a 0%, #0b1220 70%);
-    border-bottom: 1px solid var(--line);
-  }
-  .header h1 { font-size: 34px; font-weight: 700; letter-spacing: 1px; }
-  .header p { color: var(--muted); font-size: 16px; margin-top: 6px; }
-  .content { padding: 4px 28px 24px; }
-  .section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 18px; }
-  .row { display: grid; grid-template-columns: 250px 1fr; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); }
-  .row:last-child { border-bottom: none; }
-  .cmd { color: var(--accent); font-weight: 600; font-size: 17px; word-break: keep-all; }
-  .desc { color: #cfd9ea; font-size: 16px; line-height: 1.6; }
-  .tips { margin-top: 18px; color: var(--muted); font-size: 15px; line-height: 1.8; }
-  .tips li { margin-left: 1.2em; }
-{% if brand %}
-{% include '_shore.css' %}
-  .persona { position: relative; height: 430px; overflow: hidden;
-    background: radial-gradient(ellipse 80% 70% at 75% 40%, rgba(143,220,255,.14), transparent 70%), var(--bg); }
-  .persona .art { position: absolute; right: -65px; top: -12px; height: 560px; width: auto;
-    max-width: 444px; object-fit: contain; object-position: top right;
-    mask-image: linear-gradient(90deg, transparent, #000 22%, #000 80%, transparent),
-      linear-gradient(180deg, #000 70%, transparent),
-      linear-gradient(122deg, transparent 89px, #000 143px);
+{% if brand %}{% include '_shore.css' %}{% endif %}
+  .header { padding: 28px; background: linear-gradient(120deg, #162b47, var(--bg)); }
+  .persona { position: relative; height: 332px; overflow: hidden; isolation: isolate;
+    background: radial-gradient(ellipse at 75% 44%, #172e46, transparent 66%), var(--bg); }
+  .persona .art { position: absolute; top: 0; right: -22px; width: 380px; height: 380px;
+    object-fit: cover; mask-image: linear-gradient(90deg, transparent, #000 25%, #000 88%, transparent),
+      linear-gradient(180deg, #000 76%, transparent 99%), linear-gradient(122deg, transparent 62px, #000 98px);
     mask-composite: intersect; }
-  .persona img.butterfly { mix-blend-mode: screen; }
-  .persona .intro { position: absolute; left: 30px; top: 92px; width: 330px; z-index: 3; }
-  .persona .intro .name { font-size: 15px; color: var(--gold); letter-spacing: 3px; }
-  .persona .intro h1.glow { font-size: 32px; letter-spacing: 1px; color: #f4fbff;
-    text-shadow: 0 0 6px rgba(143,220,255,.9), 0 0 16px rgba(143,220,255,.65), 0 0 34px rgba(184,166,255,.5); }
-  .persona .intro h1 small { font-size: 17px; letter-spacing: normal; white-space: nowrap; }
-  .persona .intro .fleet { font-size: 16px; color: #cfe3ff; margin-top: 6px; }
-  .persona .intro .say { margin-top: 22px; padding: 14px 16px; border-left: 2px solid var(--accent); background: rgba(6,10,23,.55);
-    color: #dfe8ff; font-size: 16px; line-height: 1.8; border-radius: 0 10px 10px 0; }
-  .persona .intro .hint { margin-top: 12px; color: var(--muted); font-size: 13px; }
-  .cmd { color: var(--accent); }
-{% endif %}
+  .persona .butterfly { mix-blend-mode: screen; }
+  .persona .intro { position: absolute; top: 44px; left: 28px; width: 368px; z-index: 3; }
+  h1 { font-size: 32px; line-height: 1.2; letter-spacing: .3px; color: #f4fbff; }
+  .persona h1 { text-shadow: 0 0 14px rgba(143,220,255,.5); }
+  h1 small { font-size: 18px; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
+  .subtitle { margin-top: 7px; font-size: 16px; color: #cbdbef; }
+  .persona .intro .say { max-width: 330px; margin-top: 22px; padding: 14px 16px; border-left: 2px solid var(--accent);
+    background: rgba(6,10,23,.55); color: #dfe8ff; font-size: 16px; line-height: 1.8; border-radius: 0 10px 10px 0; }
+  .hint { margin-top: 12px; color: var(--muted); font-size: 13px; }
+  main { padding: 2px 26px 21px; }
+  .section { padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .row { padding: 8px 0; overflow-wrap: anywhere; }
+  .row + .row { border-top: 1px solid var(--line); }
+  dt { color: var(--accent); font-size: 19px; font-weight: 650; line-height: 1.32; }
+  dd { margin-top: 2px; color: #d2ddef; font-size: 17px; line-height: 1.4; }
+  .tips { margin-top: 17px; color: #bac8df; font-size: 16px; line-height: 1.5; }
+  .tips li { margin: 3px 0 0 1.2em; }
+  .footer { align-items: center; }
 </style>
 </head>
 <body>
   {% if brand %}
-  <div class="persona">
-    {{ deco.brand_bar(brand, "使用指南") }}
+  {{ deco.strip(brand) }}
+  <header class="persona">
     {% if brand.persona %}<img class="art" src="{{ brand.persona }}" alt="守岸人立绘">{% endif %}
     {{ deco.butterflies(brand) }}
     {{ deco.waves(brand) }}
     <div class="intro">
-      <h1 class="glow">{{ brand.ai }}<small>（测试版）</small></h1>
-      <div class="fleet">{% if brand.fleet %}{{ brand.fleet }} · {% endif %}星际公民舰队助手</div>
-      <div class="say">欢迎回到斯坦顿。舰船、装备、蓝图、商品价格与集结，都可以交给我检索。</div>
-      <div class="hint">尖括号 &lt;&gt; 必填，方括号 [ ] 可省略</div>
+      <h1>{{ brand.ai }}<small>（测试版）</small></h1>
+      <p class="subtitle">星际公民舰队助手 · 指令指南</p>
+      <p class="say">欢迎回到斯坦顿。舰船、装备、蓝图、商品价格与集结，都可以交给我检索。</p>
+      <p class="hint">尖括号 &lt;&gt; 必填，方括号 [ ] 可省略</p>
     </div>
-  </div>
+  </header>
   {% else %}
-  <div class="header">
-    <h1>星际公民舰队助手</h1>
-    <p>发送下面的指令即可使用 · 尖括号 &lt;&gt; 必填，方括号 [ ] 可省略</p>
-  </div>
+  <header class="header">
+    <h1>守岸人号舰载AI<small>（测试版）</small></h1>
+    <p class="subtitle">星际公民舰队助手 · 指令指南</p>
+    <p class="hint">尖括号 &lt;&gt; 必填，方括号 [ ] 可省略</p>
+  </header>
   {% endif %}
-  <div class="content">
+  <main class="content">
     {% for title, items in sections %}
-    <h2>{{ title }}</h2>
-    <div class="section">
-      {% for cmd, desc in items %}
-      <div class="row"><div class="cmd">{{ cmd }}</div><div class="desc">{{ desc }}</div></div>
-      {% endfor %}
-    </div>
+    <section>
+      <h2>{{ title }}</h2>
+      <dl class="section statuses">
+        {% for cmd, desc in items %}
+        <div class="row"><dt class="cmd">{{ cmd }}</dt><dd class="desc">{{ desc }}</dd></div>
+        {% endfor %}
+      </dl>
+    </section>
     {% endfor %}
-    <ul class="tips">
+    {% if tips %}<ul class="tips">
       {% for tip in tips %}<li>{{ tip }}</li>{% endfor %}
-    </ul>
-    <div class="footer">
-      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki · UEX · RSI 官网 · 星际公民汉化组{% endif %}</span>
-      <span>/帮助</span>
-    </div>
-  </div>
+    </ul>{% endif %}
+    <footer class="footer">
+      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}星际公民舰队助手 · 使用指南{% endif %}</span>
+      {% if generated_at %}<span>生成于 {{ generated_at }}</span>{% endif %}
+    </footer>
+  </main>
 </body>
 </html>

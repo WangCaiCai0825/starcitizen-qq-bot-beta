@@ -1,11 +1,4 @@
-"""黑海岸 · 守岸人主题用到的素材：舰队徽标、守岸人形象、守岸人 PV 里截出的蝴蝶。
-
-素材放在 scdata/assets/，读成 data URI 嵌进卡片（截图时不访问网络）。
-舰队徽标来自 RSI 官网舰队页，通过服务的图片缓存下载。
-
-卡片署名分两种：舰队群（data/social.yaml 的 fleet_groups）署「黑海岸驻斯坦顿分部 · 守岸人号舰载AI」，
-其他群只署「守岸人号舰载AI」。当前消息来自哪个群由机器人插件装上的 group_resolver 提供。
-"""
+"""卡片使用本地黑海岸美术资产。群归属仅供权限、业务逻辑及缓存分区使用。"""
 
 import base64
 from collections.abc import Callable
@@ -17,11 +10,16 @@ from typing import Any
 import yaml
 
 ASSETS = Path(__file__).parent / "assets"
-KOOK_ART = Path(__file__).resolve().parents[1] / "预览" / "模板素材"
 FLEET_NAME = "黑海岸驻斯坦顿分部"
 AI_NAME = "守岸人号舰载AI"
-FLEET_LOGO_URL = "https://robertsspaceindustries.com/media/x1xc0zal85c71r/logo/125848202-Logo.png"
-SOCIAL_FILE = Path("data/social.yaml")
+
+
+def social_config_path(directory: Path = Path("data")) -> Path:
+    override = directory / "social.local.yaml"
+    return override if override.is_file() else directory / "social.yaml"
+
+
+SOCIAL_FILE = social_config_path()
 
 # 当前这条消息来自哪个群：机器人插件启动时装上读取当前事件群号的函数（scdata 不依赖 NoneBot）
 group_resolver: Callable[[], int | None] | None = None
@@ -51,7 +49,7 @@ def fleet_groups(path: Path = SOCIAL_FILE) -> frozenset[int]:
 
 @lru_cache(maxsize=None)
 def official_groups(path: Path = SOCIAL_FILE) -> dict[str, int]:
-    """QQ 官方机器人那边的群 ID（加密过的 group_openid）→ 真实群号（data/social.yaml 的 official_groups）。"""
+    """QQ 官方机器人那边的群 ID（加密过的 group_openid）→ 真实群号（社交配置的 official_groups）。"""
     if not path.exists():
         return {}
     try:
@@ -63,7 +61,7 @@ def official_groups(path: Path = SOCIAL_FILE) -> dict[str, int]:
 
 @lru_cache(maxsize=None)
 def official_users(path: Path = SOCIAL_FILE) -> dict[str, int]:
-    """QQ 官方机器人那边的用户 ID（加密过的 openid）→ 真实 QQ 号（data/social.yaml 的 official_users）。"""
+    """QQ 官方机器人那边的用户 ID（加密过的 openid）→ 真实 QQ 号（社交配置的 official_users）。"""
     if not path.exists():
         return {}
     try:
@@ -115,34 +113,24 @@ def in_fleet() -> bool:
 
 
 def variant() -> str:
-    """缓存图片时区分两种署名：舰队群是空字符串，其他群是「_group」。"""
+    """沿用现有图片缓存分区：舰队群是空字符串，其他群是「_group」。"""
     return "" if in_fleet() else "_group"
 
 
-async def brand_context(svc: Any) -> dict[str, Any]:
-    """模板里的 brand 变量；非舰队群没有舰队名和舰队徽标。"""
-    fleet = in_fleet()
+def card_brand() -> dict[str, Any]:
+    """所有投放场景使用同一出品署名和本地图片。"""
+    header = asset_uri("butterfly-header.png")
+    footer = asset_uri("butterfly-signature.png")
     return {
-        "fleet": FLEET_NAME if fleet else None,
+        "fleet": FLEET_NAME,
         "ai": AI_NAME,
-        "logo": await svc.image_data_uri(FLEET_LOGO_URL) if fleet else None,
-        "avatar": asset_uri("persona_avatar.jpg"),
+        "logo": asset_uri("fleet-logo.png"),
+        "avatar": asset_uri("persona-avatar.png"),
         "persona": asset_uri("persona.jpg"),
-        "butterflies": [u for u in (asset_uri(f"butterfly_{i}.png") for i in (1, 2, 3)) if u],
+        "butterflies": [header, footer, header] if header and footer else [],
     }
 
 
-def kook_artwork(brand: dict[str, Any]) -> dict[str, Any]:
-    """KOOK 面板的页眉和署名，原图缺失时使用本机保存的参考图装饰。"""
-    original_header = asset_uri("butterfly_3.png")
-    original_footer = asset_uri("butterfly_2.png")
-    header = original_header or asset_uri("butterfly-header.png", KOOK_ART)
-    footer = original_footer or asset_uri("butterfly-signature.png", KOOK_ART)
-    return {
-        **brand,
-        "logo": (brand["logo"] or asset_uri("fleet-logo.png", KOOK_ART)) if brand["fleet"] else None,
-        "avatar": brand["avatar"] or asset_uri("persona-avatar.png", KOOK_ART),
-        "butterflies": [None, footer or header, header or footer] if header or footer else [],
-        "cropped_header": not original_header and bool(header),
-        "cropped_footer": not original_footer and bool(footer),
-    }
+async def brand_context(svc: Any = None) -> dict[str, Any]:
+    """沿用异步卡片入口，生成品牌栏无需访问外部服务。"""
+    return card_brand()

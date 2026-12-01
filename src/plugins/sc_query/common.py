@@ -114,19 +114,26 @@ async def offer(
     chosen = pick(matches)
     if chosen is not None:
         await _finish_all(matcher, await guard(matcher, reply(chosen)))
+    await offer_choices(matcher, event, title, [m.item for m in matches], reply,
+                        owner_key=_owner_key(event), fallback=fmt.candidates(title, matches))
+
+
+async def offer_choices(matcher: type[Matcher], event: Event, title: str, items: list[T],
+                        reply: Callable[[T], Awaitable[Any]], *, owner_key: str | None = None,
+                        fallback: str | None = None) -> None:
+    """展示已排好的候选；新查询默认仅允许当前发言人选择。"""
     now = time.monotonic()
     for key in [k for k, p in _pending.items() if p.expires_at < now]:
         del _pending[key]
-    _pending[_owner_key(event)] = _Pending(
-        [m.item for m in matches], reply, time.monotonic() + CHOICE_TTL_SECONDS
-    )
+    _pending[owner_key or _choice_keys(event)[0]] = _Pending(items, reply, now + CHOICE_TTL_SECONDS)
+    labels = [item.label for item in items]
+    hint = choice_hint()
     await matcher.finish(
         await say(
             "think",
             title.rstrip("：:"),
-            items=[m.item.label for m in matches],
-            hint=choice_hint(),
-            fallback=fmt.candidates(title, matches),
+            items=labels, hint=hint,
+            fallback=fallback or "\n".join([title, *(f"{i}. {label}" for i, label in enumerate(labels, 1)), hint]),
         )
     )
 

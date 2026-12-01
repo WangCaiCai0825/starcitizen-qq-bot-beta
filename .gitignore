@@ -18,6 +18,14 @@ config.yaml
 
 # 运行时缓存
 data/cache/
+/data/*.sqlite*
+/data/failover-config.json
+/data/social.local.yaml
+/data/primary-presence.json
+/data/private/
+/private/
+/tools/news-translation/
+/SC-Environment/
 
 # IDE
 .vscode/

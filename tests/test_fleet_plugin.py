@@ -303,6 +303,23 @@ async def test_start_reminder_mentions_team(store: BeaconStore, monkeypatch: pyt
     assert sent == []  # 只提醒一次
 
 
+async def test_disconnect_does_not_consume_due_reminder(store: BeaconStore, monkeypatch: pytest.MonkeyPatch):
+    from src.plugins import sc_fleet
+
+    start = time.time() + 300
+    b = store.create("20001", Member("10001", "舰长"), BeaconRequest("采矿", 3, "", start_at=start), now=start - 3600)
+    send = AsyncMock(return_value=True)
+    bots = {}
+    monkeypatch.setattr(sc_fleet, "get_bots", lambda: bots)
+    monkeypatch.setattr(sc_fleet, "send_to_group", send)
+    await sc_fleet._remind()
+    assert not store.get(b.id).reminded
+    bots["online"] = object()
+    await sc_fleet._remind()
+    await sc_fleet._remind()
+    send.assert_awaited_once()
+
+
 async def test_scheduled_expiry_is_silent(store: BeaconStore, tmp_path, monkeypatch: pytest.MonkeyPatch):
     from src.plugins import sc_fleet
 

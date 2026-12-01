@@ -1,7 +1,7 @@
 """两个机器人通用的「这条消息是谁、在哪个群、什么身份」。
 
 NapCat（OneBot V11）直接给群号、QQ 号、群名片和群身份；QQ 官方机器人只给加密过的 openid 和群身份，
-群号和 QQ 号按 data/social.yaml 的 official_groups / official_users 对照表换算，名字从群友档案里找。
+群号和 QQ 号按 data/social.local.yaml 的 official_groups / official_users 对照表换算，名字从群友档案里找。
 """
 
 import json

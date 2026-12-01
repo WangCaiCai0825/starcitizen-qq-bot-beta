@@ -63,17 +63,19 @@
   .butterfly { position: absolute; z-index: 2; filter: drop-shadow(0 0 10px rgba(143,220,255,.55)); }
 
   /* 页脚签名 */
-  .footer { border-top: 1px solid rgba(232,201,140,.25); }
+  .footer { align-items: center; border-top: 1px solid rgba(232,201,140,.25); }
   .signature { display: flex; align-items: center; gap: 8px; color: var(--gold); letter-spacing: 1px; }
   .signature img { width: 18px; height: 18px; border-radius: 50%; background: #000; }
-  .signature img.rest { width: 26px; height: auto; border-radius: 0; background: none; margin-left: 2px;
-    filter: drop-shadow(0 0 6px rgba(143,220,255,.6)); }
+  .signature img.rest { width: 30px; height: 19px; object-fit: cover; object-position: center; border-radius: 0; background: none; margin-left: 2px;
+    filter: none; }
 
   /* 没有大图的卡片：顶部单独一条品牌栏 */
   .brand-strip { position: relative; height: 58px; border-bottom: 1px solid rgba(143,220,255,.12);
     background: linear-gradient(90deg, rgba(232,201,140,.06), rgba(143,220,255,.05) 60%, rgba(184,166,255,.06)); }
   .brand-strip .brand { top: 12px; }
-  .brand-strip .butterfly { top: 6px !important; }
+  .brand-strip .butterfly { left: 50%; top: 2px; width: 56px; transform: translateX(-50%); filter: none; }
+  .content { padding-inline: 26px; }
+  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
   /* 原来的蓝色标题底换成夜海色 */
   .header, .head.plain, .mini-head {
     background: linear-gradient(135deg, rgba(52,52,120,.45) 0%, rgba(6,10,23,0) 72%) !important;
@@ -82,3 +84,10 @@
   .header h1, .head h1, .mini-head h1 { text-shadow: 0 0 16px rgba(143,220,255,.35); }
   .hero { position: relative; }
   .footer .src { color: var(--muted); }
+
+  .asset-header { padding: 24px 28px 14px; overflow-wrap: anywhere; }
+  .asset-header h1 { font-size: 32px; line-height: 1.2; }
+  .asset-header .sub { margin-top: 4px; font-size: 17px; color: #c9d6ea; }
+  .asset-header .caption { margin-top: 4px; font-size: 14px; color: var(--muted); }
+  .asset-figure { padding: 12px 26px 0; text-align: center; }
+  .asset-figure img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: contain; }

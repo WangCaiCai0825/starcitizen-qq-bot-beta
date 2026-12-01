@@ -13,6 +13,7 @@ class Aliases:
     ships: dict[str, str] = field(default_factory=dict)
     items: dict[str, str] = field(default_factory=dict)
     commodities: dict[str, str] = field(default_factory=dict)
+    ship_families: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> "Aliases":
@@ -24,7 +25,8 @@ class Aliases:
             data = raw.get(name) or {}
             return {normalize(str(k)): str(v) for k, v in data.items() if k and v}
 
-        return cls(section("ships"), section("items"), section("commodities"))
+        families = {normalize(name): models for name, models in (raw.get("ship_families") or {}).items()}
+        return cls(section("ships"), section("items"), section("commodities"), families)
 
     @staticmethod
     def resolve(table: dict[str, str], query: str) -> str:

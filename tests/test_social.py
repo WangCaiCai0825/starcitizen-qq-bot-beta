@@ -21,7 +21,7 @@ def fake_cards(monkeypatch: pytest.MonkeyPatch):
     sc_social._last_reply.clear()
 
 
-FLEET = 100000001  # data/social.yaml 里的舰队群
+FLEET = 910123001  # data/social.yaml 里的舰队群
 OTHER = 20001
 
 
@@ -84,7 +84,17 @@ async def test_bot_joining_is_not_welcomed(app: App, welcome_enabled):
         ctx.should_finished(welcome)
 
 
-async def test_farewell_o7(app: App):
+@pytest.mark.parametrize("group_id", [FLEET, OTHER])
+async def test_farewell_silent_by_default(app: App, group_id: int):
+    from src.plugins.sc_social import farewell
+
+    async with app.test_matcher(farewell) as ctx:
+        bot = ctx.create_bot(base=Bot, self_id="999")
+        ctx.receive_event(bot, decrease(group_id=group_id))
+        ctx.should_finished(farewell)
+
+
+async def test_farewell_o7(app: App, farewell_enabled):
     from src.plugins.sc_social import farewell
 
     async with app.test_matcher(farewell) as ctx:
@@ -96,7 +106,7 @@ async def test_farewell_o7(app: App):
         ctx.should_finished(farewell)
 
 
-async def test_farewell_in_ordinary_group(app: App):
+async def test_farewell_in_ordinary_group(app: App, farewell_enabled):
     from src.plugins.sc_social import farewell
 
     async with app.test_matcher(farewell) as ctx:
@@ -149,7 +159,7 @@ def test_titles_by_group_and_role():
 async def test_welcome_uses_group_specific_text(app: App, monkeypatch: pytest.MonkeyPatch, welcome_enabled):
     from src.plugins import sc_social
 
-    big = 100000002  # 示例大群：social.yaml 里写了专用欢迎词
+    big = 910123002  # 示例大群：social.yaml 里写了专用欢迎词
     texts = []
 
     async def say_card(mood, title, lines=None, items=None, hint=None) -> bytes:
@@ -165,15 +175,15 @@ async def test_welcome_uses_group_specific_text(app: App, monkeypatch: pytest.Mo
                             result={"card": "", "nickname": "新人"})
         ctx.should_call_send(event, MessageSegment.at(10001) + card("welcome", "欢迎 新人 加入示例大群！"), result=None)
         ctx.should_finished(sc_social.welcome)
-    assert texts[0][1][:2] == ["请阅读置顶群公告，并将群ID改为公民ID以避免误清", "群KOOK：12345678"]
+    assert texts[0][1][:2] == ["请阅读置顶群公告，并将群ID改为公民ID以避免误清", "群KOOK：93012301"]
 
 
-def test_official_bot_welcome_texts(welcome_enabled):
+def test_official_bot_member_texts(welcome_enabled, farewell_enabled):
     from src.plugins.sc_social import official_texts
 
     assert official_texts("welcome", FLEET)[0] == "欢迎 新舰队成员 加入黑海岸驻斯坦顿分部！"
-    title, lines = official_texts("welcome", 100000002)
-    assert title == "欢迎 新公民 加入示例大群！" and lines[1] == "群KOOK：12345678"
+    title, lines = official_texts("welcome", 910123002)
+    assert title == "欢迎 新公民 加入示例大群！" and lines[1] == "群KOOK：93012301"
     assert official_texts("welcome", None)[0] == "欢迎 新公民 加入本群！"  # 对照表里没有的群
     assert official_texts("farewell", FLEET) == ("o7，一位舰队成员 离开了舰队", ["愿星光照亮你的航路，舰队成员"])
 
@@ -189,7 +199,7 @@ class _FakeQQBot:
         self.sent.append(kwargs)
 
 
-async def test_official_bot_welcomes_only_when_napcat_is_offline(monkeypatch: pytest.MonkeyPatch, welcome_enabled):
+async def test_official_bot_welcomes_only_when_napcat_is_offline(monkeypatch: pytest.MonkeyPatch, welcome_enabled, farewell_enabled):
     from types import SimpleNamespace as NS
 
     from scdata import brand
@@ -219,3 +229,12 @@ async def test_official_bot_welcomes_only_when_napcat_is_offline(monkeypatch: py
     online["v"] = True
     await sc_social._official_member_card("welcome", "welcome", bot, NS(group_openid="UNKNOWN", event_id="E2"))
     assert len(bot.sent) == 1
+
+
+def test_social_config_selects_private_override_when_present(tmp_path):
+    from scdata.brand import social_config_path
+
+    assert social_config_path(tmp_path) == tmp_path / "social.yaml"
+    override = tmp_path / "social.local.yaml"
+    override.write_text("official_groups: {}", encoding="utf-8")
+    assert social_config_path(tmp_path) == override

@@ -1,0 +1,21 @@
+# Synthetic group and user identifiers for offline routing tests.
+fleet_groups:
+- 910123001
+official_groups:
+  FA00000000000000000000000000005B: 910123001
+  FA00000000000000000000000000005C: 910123002
+official_users:
+  FC00000000000000000000000000005B: 920123001
+groups:
+  910123002:
+    welcome:
+      title: 欢迎 {name} 加入示例大群！
+      lines:
+      - 请阅读置顶群公告，并将群ID改为公民ID以避免误清
+      - 群KOOK：93012301
+      - 发 /帮助 可以查看我的全部指令
+kook:
+  name: 示例大群
+  server_id: '93012301'
+  invite: ''
+  caption: 组队开黑、跑任务上语音

@@ -1,7 +1,7 @@
 """补丁说明的中文翻译总结：用本机 Ollama 里的大模型（默认 gpt-oss:20b）把 Spectrum 上的英文补丁说明总结成中文。
 
 不用 DeepSeek 这类收费接口，不联网调大模型；Ollama 没开、模型没装、显存不够跑不动时返回 None，推送照常发（只是没有总结）。
-总结过的存在 data/patch_summaries.json，同一篇补丁不会翻第二遍。不依赖 NoneBot。
+总结过的存在 data/patch_summaries.json；同一篇正文修订后只保存更新的总结。不依赖 NoneBot。
 """
 
 import asyncio
@@ -11,6 +11,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import httpx
@@ -42,14 +43,16 @@ class PatchSummary:
     overview: str
     sections: list[tuple[str, list[str]]] = field(default_factory=list)
     model: str = ""
+    source_digest: str = ""
 
     def to_json(self) -> dict[str, Any]:
-        return {"overview": self.overview, "sections": [[t, list(i)] for t, i in self.sections], "model": self.model}
+        return {"overview": self.overview, "sections": [[t, list(i)] for t, i in self.sections],
+                "model": self.model, "source_digest": self.source_digest}
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "PatchSummary":
         return cls(str(data.get("overview") or ""), [(str(t), [str(x) for x in items]) for t, items in data.get("sections") or []],
-                   str(data.get("model") or ""))
+                   str(data.get("model") or ""), str(data.get("source_digest") or ""))
 
 
 def build_prompt(text: str) -> str:
@@ -137,7 +140,16 @@ def load_cache(path: Path | None = None) -> dict[str, PatchSummary]:
 def save_cached(note_id: str, summary: PatchSummary, path: Path | None = None, keep: int = 40) -> None:
     path = path or CACHE_FILE
     cache = load_cache(path)
+    cache.pop(str(note_id), None)
     cache[str(note_id)] = summary
     items = list(cache.items())[-keep:]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({k: v.to_json() for k, v in items}, ensure_ascii=False, indent=1), encoding="utf-8")
+    stream = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".",
+                                suffix=".part", delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            json.dump({k: v.to_json() for k, v in items}, stream, ensure_ascii=False)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)

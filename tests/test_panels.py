@@ -1,6 +1,10 @@
 """通用信息卡片的模板变量：玩家、舰队、状态、价格、路线、集结。"""
 
-from unittest.mock import AsyncMock
+import base64
+import os
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import AsyncMock, call
 
 import pytest
 from bs4 import BeautifulSoup
@@ -55,6 +59,92 @@ def _org(**sections) -> Organization:
         primary_focus="Exploration", secondary_focus="Bounty Hunting", exclusive=False,
         url="https://robertsspaceindustries.com/orgs/125848202", roleplay=True, sections=sections,
     )
+
+
+async def test_org_banner_all_four_corners_remain_visible_above_header(monkeypatch):
+    from playwright.async_api import async_playwright
+
+    installed = Path(__file__).resolve().parents[2] / "SC-Environment" / "browsers"
+    if installed.is_dir() and not os.getenv("PLAYWRIGHT_BROWSERS_PATH"):
+        monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(installed))
+    async with async_playwright() as driver:
+        executable = driver.chromium.executable_path
+        if not Path(executable).is_file():
+            pytest.skip("未安装测试所需 Chromium")
+        browser = await driver.chromium.launch(executable_path=executable)
+        try:
+            page = await browser.new_page(viewport={"width": 720, "height": 1100})
+            # 地标只占图案四角，能识别 center/cover 裁切及覆盖在横幅上的渐变。
+            for width, height in [(1140, 380), (800, 400)]:
+                image = await page.evaluate("""([w, h]) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    for (const [x, y, color] of [[0, 0, 'red'], [w-20, 0, 'lime'],
+                            [0, h-20, 'blue'], [w-20, h-20, 'yellow']]) {
+                        ctx.fillStyle = color;
+                        ctx.fillRect(x, y, 20, 20);
+                    }
+                    return canvas.toDataURL();
+                }""", [width, height])
+                context = org_context(_org(), None, image, background=image if width == 1140 else None)
+                context["brand"] = {"ai": "守岸人号舰载AI"}
+                await page.set_content(render_panel(context), wait_until="load")
+                banner = page.locator("img.org-banner")
+                bounds = await banner.bounding_box(timeout=2000)
+                header = await page.locator(".header").bounding_box()
+                assert bounds["width"] == pytest.approx(720, abs=1)
+                assert bounds["height"] == pytest.approx(bounds["width"] * height / width, abs=1)
+                assert header["y"] >= bounds["y"] + bounds["height"] - 0.5
+                screenshot = base64.b64encode(await banner.screenshot()).decode("ascii")
+                colors = await page.evaluate("""async data => {
+                    const image = new Image();
+                    image.src = 'data:image/png;base64,' + data;
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    const w = canvas.width = image.width, h = canvas.height = image.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(image, 0, 0);
+                    return [[3, 3], [w-4, 3], [3, h-4], [w-4, h-4]].map(([x, y]) =>
+                        Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3));
+                }""", screenshot)
+                assert colors == [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]
+        finally:
+            await browser.close()
+
+
+def test_panels_without_banner_keep_header_and_reserve_no_banner_space():
+    for context in [org_context(_org(), None, None), status_context(ServerStatus("ok", []))]:
+        dom = BeautifulSoup(render_panel(context), "html.parser")
+        assert dom.select_one(".header h1").get_text(strip=True) == context["title"]
+        assert not dom.select(".org-banner, .banner")
+
+
+@pytest.mark.parametrize("full,original_available", [(False, True), (True, False)])
+async def test_org_card_uses_full_size_art_and_lossless_output(monkeypatch, full, original_available):
+    from scdata import card_builder
+
+    url = "https://robertsspaceindustries.com/media/x1xc0zal85c71r/logo/125848202-Logo.png"
+    original = url.replace("/logo/", "/source/")
+    org = replace(_org(), logo=url, banner="banner-url", background="background-url")
+    images = {original: "original-art" if original_available else None, url: "preview-art",
+              org.banner: "banner-art", org.background: "scenery-art"}
+    svc = AsyncMock()
+    svc.image_data_uri.side_effect = images.get
+    renderer = AsyncMock()
+    monkeypatch.setattr(card_builder, "get_renderer", lambda: renderer)
+    monkeypatch.setattr(card_builder, "_brand", AsyncMock(return_value=None))
+
+    await card_builder.org_card(svc, org, full=full)
+    args, options = renderer.screenshot.await_args
+    assert options == {"scale": 2, "lossless": True}
+    dom = BeautifulSoup(args[0], "html.parser")
+    assert dom.select_one("img.org-banner")["src"] == "banner-art"
+    assert dom.select_one(".org-details .org-scenery")["src"] == "scenery-art"
+    logo = dom.select_one(".org-details .header .avatar.contain img")
+    assert logo["src"] == ("original-art" if original_available else "preview-art")
+    assert call(original) in svc.image_data_uri.await_args_list
+    assert (call(url) in svc.image_data_uri.await_args_list) is (not original_available)
 
 
 def test_org_short_card_trims_intro_and_points_to_full_version():
@@ -196,42 +286,32 @@ def test_prices_live_average_levels_and_stale_rows():
 def test_kook_card_context():
     from scdata.panels import kook_context
 
-    ctx = kook_context({"name": "示例大群", "server_id": "12345678"})
-    assert _facts(ctx)["服务器号 / 邀请码"] == "12345678" and [s["kind"] for s in ctx["sections"]] == ["text"]
-    assert any("12345678" in p for p in ctx["sections"][0]["paragraphs"])
+    ctx = kook_context({"name": "示例大群", "server_id": "93012301"})
+    assert _facts(ctx)["服务器号 / 邀请码"] == "93012301" and [s["kind"] for s in ctx["sections"]] == ["text"]
+    assert any("93012301" in p for p in ctx["sections"][0]["paragraphs"])
     with_qr = kook_context({"server_id": "1", "invite": "https://kook.top/abc"}, qr="data:image/png;base64,xx")
     assert with_qr["sections"][0]["kind"] == "qr" and _facts(with_qr)["邀请链接"] == "https://kook.top/abc"
     html = render_panel(with_qr)
     assert 'class="qr"' in html
 
 
-@pytest.mark.parametrize("fleet_name", ["测试舰队", None])
-async def test_missing_player_uses_kook_header_footer_and_single_message(monkeypatch, fleet_name):
+async def test_missing_player_uses_kook_header_footer_and_single_message(monkeypatch):
     from scdata import brand, card_builder
-
-    # 故意只提供原始页脚蝴蝶，测试逐个装饰补齐和保留原图。
-    def image(name, directory=None):
-        if directory == brand.KOOK_ART:
-            return "reference/" + name
-        return "original-footer" if name == "butterfly_2.png" else None
 
     class Renderer:
         async def screenshot(self, html, **kwargs):
             return html.encode()
 
-    monkeypatch.setattr(brand, "asset_uri", image)
     monkeypatch.setattr(card_builder, "get_renderer", Renderer)
     monkeypatch.setattr(card_builder, "_generated_at", lambda: "11-27 13:45")
-    monkeypatch.setattr(card_builder, "_brand", AsyncMock(return_value={
-        "fleet": fleet_name, "ai": "测试机器人", "avatar": None, "logo": None, "butterflies": [],
-    }))
+    monkeypatch.setattr(brand, "asset_uri", lambda name: "data:image/png;base64,AA==")
+    monkeypatch.setattr(card_builder, "_brand", AsyncMock(return_value=brand.card_brand()))
     missing = BeautifulSoup((await card_builder.citizen_not_found_card()).decode(), "html.parser")
-    kook = BeautifulSoup((await card_builder.kook_card({"server_id": "12345678"})).decode(), "html.parser")
+    kook = BeautifulSoup((await card_builder.kook_card({"server_id": "93012301"})).decode(), "html.parser")
     for css in (".brand-strip", ".footer"):
         assert missing.select_one(css) == kook.select_one(css)
-    assert missing.select_one(".brand .ai img")["src"] == "reference/persona-avatar.png"
-    assert missing.select_one(".brand-strip .butterfly")["src"] == "reference/butterfly-header.png"
-    assert missing.select_one(".signature .rest")["src"] == "original-footer"
-    assert bool(missing.select_one(".brand .fleet")) == bool(fleet_name)
+    assert missing.select_one(".brand .fleet").get_text(strip=True) == brand.FLEET_NAME
+    for css in (".brand .ai img", ".brand-strip .butterfly", ".signature .rest"):
+        assert missing.select_one(css)["src"].startswith("data:image/png;base64,")
     assert missing.select_one(".text").get_text(strip=True) == "未查询到该玩家，请检查输入的ID"
     assert not missing.select(".content h2, .facts, .qr, .srcnote")

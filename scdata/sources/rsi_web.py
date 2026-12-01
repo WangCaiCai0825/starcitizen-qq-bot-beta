@@ -3,20 +3,29 @@
 官网没有公开 API，这里解析 HTML，页面改版时需要跟着调整选择器。
 """
 
+import asyncio
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
 from ..errors import DataSourceError
-from ..http import get_text
 
 SOURCE = "RSI 官网"
 BASE = "https://robertsspaceindustries.com"
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_]{1,20}$")
+_ART_HOSTS = {
+    "robertsspaceindustries.com", "www.robertsspaceindustries.com",
+    "static.robertsspaceindustries.com", "theverse.robertsspaceindustries.com",
+}
+_BACKGROUND_IMAGE = re.compile(
+    r"""(?:^|;)\s*background-image\s*:\s*url\(\s*(?:"([^"]+)"|'([^']+)'|([^'")\s]+))"""
+    r"\s*\)\s*(?:!important\s*)?(?=;|$)", re.I,
+)
 
 
 class CitizenAccessDenied(DataSourceError):
@@ -25,6 +34,19 @@ class CitizenAccessDenied(DataSourceError):
 
 def citizen_url(handle: str) -> str:
     return f"{BASE}/citizens/{handle}"
+
+
+def org_url(sid: str) -> str:
+    return f"{BASE}/en/orgs/{sid.upper()}"
+
+
+def org_logo_original(logo: str | None) -> str | None:
+    """RSI 的 /logo/ 缩略图和 /source/ 原图共用素材编号和文件名。"""
+    media = re.fullmatch(
+        r"(https://(?:www\.)?robertsspaceindustries\.com(?::443)?/media/[\w-]+/)logo/"
+        r"([^/?#]+(?:\?[^#]*)?)", logo or "", flags=re.ASCII,
+    )
+    return f"{media[1]}source/{media[2]}" if media else None
 
 
 @dataclass(frozen=True)
@@ -72,6 +94,9 @@ class Organization:
     roleplay: bool = False
     # 舰队页的「介绍 / 历史 / 宣言 / 章程」，每段是一个段落列表
     sections: dict[str, list[str]] = field(default_factory=dict)
+    # 官网暂时不可用时，标注这份旧资料上次成功读取的 UTC 时间。
+    cached_at: datetime | None = None
+    background: str | None = None
 
 
 def _text(node: Tag | None) -> str | None:
@@ -87,6 +112,22 @@ def _src(node: Tag | None) -> str | None:
     if not src or not isinstance(src, str):
         return None
     return src if src.startswith("http") else BASE + src
+
+
+def _org_background(node: Tag | None, page_url: str) -> str | None:
+    style = node.get("style") if node else None
+    match = _BACKGROUND_IMAGE.search(style) if isinstance(style, str) else None
+    if not match:
+        return None
+    src = next(value for value in match.groups() if value is not None)
+    try:
+        url = httpx.URL(page_url).join(src)
+    except httpx.InvalidURL:
+        return None
+    if (url.scheme == "https" and url.host in _ART_HOSTS and url.port in (None, 443)
+            and not url.userinfo and url.path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"))):
+        return str(url)
+    return None
 
 
 def _paragraphs(node: Tag | None) -> list[str]:
@@ -157,9 +198,10 @@ def parse_org(html: str, sid: str) -> Organization | None:
     if heading is None:
         return None
     symbol = heading.select_one("span.symbol")
-    real_sid = _text(symbol) or sid.upper()
-    if symbol is not None:
-        symbol.extract()
+    real_sid = _text(symbol)
+    if symbol is None or not real_sid or real_sid.casefold() != sid.casefold():
+        return None
+    symbol.extract()
     name = (_text(heading) or real_sid).rstrip(" /").strip()
 
     members = None
@@ -180,9 +222,10 @@ def parse_org(html: str, sid: str) -> Organization | None:
         primary_focus=focus("primary"),
         secondary_focus=focus("secondary"),
         exclusive=soup.select_one("ul.tags li.exclusive") is not None,
-        url=f"{BASE}/orgs/{real_sid}",
+        url=org_url(real_sid),
         logo=_src(soup.select_one(".heading .logo img") or soup.select_one(".logo img")),
         banner=_src(soup.select_one(".heading .banner img")),
+        background=_org_background(soup.select_one("#post-background"), org_url(real_sid)),
         roleplay=soup.select_one("ul.tags li.roleplay") is not None,
         sections={
             key: text
@@ -197,18 +240,37 @@ def parse_org(html: str, sid: str) -> Organization | None:
     )
 
 
-async def fetch_citizen(client: httpx.AsyncClient, handle: str) -> Citizen | None:
-    if not HANDLE_RE.fullmatch(handle):
-        return None
+async def _get_profile_page(
+    client: httpx.AsyncClient, address: str, *, retry_disconnect: bool = False
+) -> httpx.Response:
     try:
-        response = await client.get(citizen_url(handle))
-    except httpx.TimeoutException as e:
+        try:
+            return await client.get(address)
+        except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError):
+            if not retry_disconnect:
+                raise
+            # 官网偶尔在返回页面前断开连接；第二次请求最多再占用三秒。
+            return await asyncio.wait_for(client.get(address), timeout=3.0)
+    except (httpx.TimeoutException, asyncio.TimeoutError) as e:
         raise DataSourceError(SOURCE, "请求超时") from e
     except httpx.HTTPError as e:
         raise DataSourceError(SOURCE, "网络错误") from e
 
+
+def _is_official_url(url: httpx.URL) -> bool:
+    return (
+        url.scheme == "https"
+        and url.host in {"robertsspaceindustries.com", "www.robertsspaceindustries.com"}
+        and url.port in (None, 443)
+    )
+
+
+async def fetch_citizen(client: httpx.AsyncClient, handle: str) -> Citizen | None:
+    if not HANDLE_RE.fullmatch(handle):
+        return None
+    response = await _get_profile_page(client, citizen_url(handle))
     url = response.url
-    if url.scheme != "https" or url.host not in {"robertsspaceindustries.com", "www.robertsspaceindustries.com"}:
+    if not _is_official_url(url):
         raise DataSourceError(SOURCE, "公民档案请求跳转到了其他站点")
     if response.status_code in (401, 403):
         raise CitizenAccessDenied(SOURCE, f"官网拒绝读取公开档案，HTTP {response.status_code}")
@@ -228,7 +290,19 @@ async def fetch_citizen(client: httpx.AsyncClient, handle: str) -> Citizen | Non
 
 
 async def fetch_org(client: httpx.AsyncClient, sid: str) -> Organization | None:
-    if not SID_RE.match(sid):
+    if not SID_RE.fullmatch(sid):
+        raise ValueError("舰队 SID 格式无效")
+    response = await _get_profile_page(client, org_url(sid), retry_disconnect=True)
+    url = response.url
+    if not _is_official_url(url):
+        raise DataSourceError(SOURCE, "舰队档案请求跳转到了其他站点")
+    if not re.fullmatch(rf"/(?:[a-z]{{2}}(?:-[a-z]{{2}})?/)?orgs/{re.escape(sid)}/?", url.path, re.I):
+        raise DataSourceError(SOURCE, "官网未返回所查舰队的档案页")
+    if response.status_code == 404:
         return None
-    html = await get_text(client, SOURCE, f"{BASE}/orgs/{sid.upper()}")
-    return parse_org(html, sid) if html else None
+    if response.status_code != 200:
+        raise DataSourceError(SOURCE, f"HTTP {response.status_code}")
+    org = parse_org(response.text, sid)
+    if org is None:
+        raise DataSourceError(SOURCE, "官网页面未能确认该舰队的 SID")
+    return org

@@ -27,12 +27,12 @@ USAGE = """【舰队集结】
 /集结 <类型> [人数] [时间] [说明]　发起集结
 　例：/集结 采矿 3 今晚21:00 Daymar 缺两个打手
 　类型：采矿 打捞 运货 护航 战斗 赏金 医疗 探索（其他写法记为「其他」）
-　时间：21:00、今晚9点、明天晚上8点半、30分钟后……开始前 10 分钟 @ 所有队员
+　时间可写 21:00、今晚9点、明天晚上8点半或30分钟后。开始前 10 分钟在群内提醒
 /集结　查看本群进行中的集结
 /集结名单 [#集结编号]　查看最新名单，1 号是队长，2 号起是正式队员
 /集结队长退出并移交 2　当前队长退出，由名单上 2 号队员接任
 　多个集结时指定活动，例如 /集结队长退出并移交 #12 2
-/加入 [编号]　报名（满员后进候补，有人退出自动转正）
+/加入 [编号]　报名（满员时在群内提醒，之后报名的进候补，有人退出自动转正）
 /退出 [编号]　取消报名
 /结束 [编号]　现任队长或群管理可手动结束集结
 已约时间的集结在开始 5 小时后自动解散，不发群通知；未约时间的集结由队长或群管理结束
@@ -83,7 +83,7 @@ def _group(event: Event) -> str:
     """集结按真实群号存（两个机器人看到的是同一份）；官方机器人所在的群没登记时报错。"""
     group = who.group_id(event)
     if group is None:
-        raise BeaconError("请先在 data/social.yaml 的 official_groups 中登记这个官方群，再使用集结命令")
+        raise BeaconError("请先在 data/social.local.yaml 的 official_groups 中登记这个官方群，再使用集结命令")
     return str(group)
 
 
@@ -171,10 +171,11 @@ async def _beacon(event: Event, args: BaseMessage = CommandArg()) -> None:
             await beacon_cmd.finish(await _list_card(store.active_in_group(group)))
         if text in ("帮助", "help", "?", "？"):
             await beacon_cmd.finish(USAGE)
-        beacon = store.create(group, _member(event), parse_request(text))
+        message_id = getattr(event, "id", None) if who.is_official(event) else None
+        beacon = store.create(group, _member(event), parse_request(text), source_message_id=message_id)
     except BeaconError as e:
         await beacon_cmd.finish(str(e))
-    notice = f"⏰ {when_text(beacon.start_at)} 开始，提前 10 分钟 @ 大家" if beacon.start_at and not beacon.reminded else None
+    notice = f"⏰ {when_text(beacon.start_at)} 开始，开始前 10 分钟在群内提醒" if beacon.start_at and not beacon.reminded else None
     await beacon_cmd.finish(await _card(beacon, notice))
 
 
@@ -257,14 +258,10 @@ async def _close(event: Event, args: BaseMessage = CommandArg()) -> None:
 
 @scheduler.scheduled_job("interval", minutes=1, id="sc_beacon_reminders")
 async def _remind() -> None:
-    """约了开始时间的集结：开始前 10 分钟在群里 @ 发起人和所有正式队员。"""
-    due = get_store().due_reminders()
-    if not due:
-        return
+    """已约时间的集结在开始前 10 分钟向群内发送提醒。"""
     if not get_bots():
-        logger.info(f"{len(due)} 个集结快开始了，但当前没有连接的 QQ，跳过提醒")
         return
-    for beacon in due:
+    for beacon in get_store().due_reminders():
         try:
             # 定时任务没有当前事件，按集结所在的群决定卡片署名
             token = brand.fleet_context.set(brand.is_fleet_group(beacon.group_id))

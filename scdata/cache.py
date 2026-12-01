@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
@@ -56,6 +57,19 @@ class FileCache:
     def path(self, name: str) -> Path:
         return self.root / name
 
+    def prune_abandoned_downloads(self) -> None:
+        # 异常关机不会执行下载的 finally。只回收本程序一天前留下的暂存文件。
+        cutoff = time.time() - timedelta(days=1).total_seconds()
+        for folder in (self.root, self.root / "images"):
+            if folder != self.root and folder.resolve().parent != self.root.resolve():
+                continue
+            for part in folder.glob(".sc-download-*.part"):
+                try:
+                    if part.is_file() and not part.is_symlink() and part.stat().st_mtime < cutoff:
+                        part.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.debug("暂存文件暂无法清理 %s：%s", part.name, type(exc).__name__)
+
     def is_fresh(self, name: str, ttl: timedelta) -> bool:
         p = self.path(name)
         return p.exists() and (time.time() - p.stat().st_mtime) < ttl.total_seconds()
@@ -91,10 +105,11 @@ class FileCache:
         ttl: timedelta,
         *,
         force: bool = False,
+        image: bool = False,
     ) -> Path:
         """按顺序尝试多个镜像地址下载文件，返回本地路径。"""
         if self._stale(name, ttl, force):
-            self._refresh_later(name, lambda: self.ensure_download(client, name, urls, ttl, force=True))
+            self._refresh_later(name, lambda: self.ensure_download(client, name, urls, ttl, force=True, image=image))
             return self.path(name)
         lock = self._locks.setdefault(name, asyncio.Lock())
         async with lock:
@@ -104,7 +119,7 @@ class FileCache:
             last_error = ""
             for url in urls:
                 try:
-                    await self._download(client, url, target)
+                    await self._download(client, url, target, image=image)
                     return target
                 except (httpx.HTTPError, OSError) as e:
                     last_error = type(e).__name__
@@ -138,19 +153,34 @@ class FileCache:
             self._write_atomic(target, text.encode("utf-8"))
             return target
 
-    async def _download(self, client: httpx.AsyncClient, url: str, target: Path) -> None:
+    async def _download(self, client: httpx.AsyncClient, url: str, target: Path, *, image: bool) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(target.suffix + ".part")
-        async with client.stream("GET", url, timeout=httpx.Timeout(120.0, connect=10.0)) as resp:
-            resp.raise_for_status()
-            with tmp.open("wb") as f:
-                async for chunk in resp.aiter_bytes():
-                    f.write(chunk)
-        tmp.replace(target)
+        tmp = None
+        try:
+            async with client.stream("GET", url, timeout=httpx.Timeout(120.0, connect=10.0)) as resp:
+                resp.raise_for_status()
+                media_type = resp.headers.get("content-type", "").partition(";")[0].strip().lower()
+                if image and media_type in {"text/html", "application/json", "application/xhtml+xml"}:
+                    raise httpx.DecodingError("Expected an image", request=resp.request)
+                with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".sc-download-", suffix=".part", delete=False) as f:
+                    tmp = Path(f.name)
+                    async for chunk in resp.aiter_bytes():
+                        f.write(chunk)
+                    if image and not f.tell():
+                        raise httpx.DecodingError("Empty image", request=resp.request)
+            tmp.replace(target)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     @staticmethod
     def _write_atomic(target: Path, data: bytes) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(target.suffix + ".part")
-        tmp.write_bytes(data)
-        tmp.replace(target)
+        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".sc-download-", suffix=".part", delete=False)
+        tmp = Path(stream.name)
+        try:
+            with stream:
+                stream.write(data)
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)

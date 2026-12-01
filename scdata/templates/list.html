@@ -23,12 +23,11 @@
   h2 .count { font-weight: 400; font-size: 14px; }
 {% if brand %}
 {% include '_shore.css' %}
-  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
 {% endif %}
 </style>
 </head>
 <body>
-  {{ deco.strip(brand, "装备清单") }}
+  {{ deco.strip(brand) }}
   <div class="header">
     <h1>{{ title }}清单{% if group_label %} · {{ group_label }}{% endif %}{% if pages > 1 %}<span class="page">（{{ page }}/{{ pages }}）</span>{% endif %}</h1>
     <p>共 {{ total }} 种 · {{ order_note }} · 价格为游戏内最低售价（aUEC）</p>

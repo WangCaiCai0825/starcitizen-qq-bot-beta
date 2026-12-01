@@ -1,6 +1,11 @@
 from functools import partial
 
+from nonebot import on_command
+from nonebot.adapters import Message
+from nonebot.params import CommandArg
+
 from scdata import get_service
+from scdata.places import find_place
 
 from .cards import item_image, price_image, route_image, ship_image
 from .common import lookup_command
@@ -42,3 +47,16 @@ route_cmd = lookup_command(
     find=lambda q: get_service().find_commodities(q),
     reply=route_image,
 )
+
+place_cmd = on_command("地点", priority=10, block=True)
+
+
+@place_cmd.handle()
+async def _place(args: Message = CommandArg()) -> None:
+    query = args.extract_plain_text().strip()
+    if not query:
+        await place_cmd.finish("用法：/地点 <地名或别称>，例如 /地点 奥利森、/地点 A18")
+    place = find_place(query)
+    if place is None:
+        await place_cmd.finish("没有收录这个地点名称，请试试完整的中文名或英文名。")
+    await place_cmd.finish(f"{place.zh}（{place.en}）\n{place.location}")

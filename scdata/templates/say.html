@@ -5,46 +5,46 @@
 <meta charset="utf-8">
 <style>
 {% include '_theme.css' %}
-{% include '_shore.css' %}
-  body { width: 720px; }
-  .say { display: flex; gap: 16px; align-items: center; padding: 20px 22px 6px; }
-  /* 表情贴纸放在白底圆角框里，和原图一样 */
-  .chibi { flex: none; width: 200px; height: auto; padding: 10px; background: #ffffff; border-radius: 22px;
-    border: 2px solid rgba(143,220,255,.55); box-shadow: 0 0 22px rgba(143,220,255,.25), 0 6px 18px rgba(0,0,0,.35); }
-  .bubble { position: relative; flex: 1; min-width: 0; overflow-wrap: anywhere;
-    background: var(--panel); border: 1px solid rgba(143,220,255,.28); border-radius: 18px;
-    padding: 16px 20px; box-shadow: 0 0 26px rgba(120,130,255,.10); }
-  .chibi + .bubble::before { content: ""; position: absolute; left: -11px; top: 46px; width: 20px; height: 20px;
-    background: var(--panel); border-left: 1px solid rgba(143,220,255,.28); border-bottom: 1px solid rgba(143,220,255,.28);
-    transform: rotate(45deg); }
-  .who { color: var(--gold); font-size: 13px; letter-spacing: 2px; }
-  .title { font-size: 22px; font-weight: 700; margin-top: 4px; color: #f4fbff; text-shadow: 0 0 12px rgba(143,220,255,.35); }
-  .line { font-size: 16px; color: #d8e2fb; line-height: 1.7; margin-top: 6px; }
-  .items { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-  .item { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px;
-    background: rgba(143,220,255,.07); border: 1px solid rgba(143,220,255,.12); font-size: 15px; }
-  .item .no { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: rgba(232,201,140,.18); color: var(--gold); font-weight: 700; font-size: 14px; }
-  .hint { margin-top: 10px; color: var(--accent); font-size: 14px; }
-  .foot { display: flex; justify-content: flex-end; padding: 8px 22px 14px; color: var(--muted); font-size: 12px; }
-  .foot .signature { font-size: 12px; }
+  .header { padding: 24px 28px 14px; overflow-wrap: anywhere; }
+  .header h1 { font-size: 32px; font-weight: 700; line-height: 1.2; }
+  .content { padding: 4px 26px 22px; overflow-wrap: anywhere; }
+  .details { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .chibi { display: block; width: 122px; height: auto; border-radius: 12px; }
+  .lines { flex: 1 1 260px; min-width: 0; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .lines p { font-size: 16px; color: var(--text); line-height: 1.8; }
+  .lines p + p { margin-top: 6px; }
+  .items { list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px; }
+  .item { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 10px 0; font-size: 16px; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .no { color: var(--accent); font-weight: 700; }
+  .hint { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .footer { align-items: center; }
+{% if brand %}{% include '_shore.css' %}{% endif %}
 </style>
 </head>
 <body>
-  <div class="say" data-mood="{{ mood }}" data-title="{{ title }}">
-    {% if chibi %}<img class="chibi" src="{{ chibi }}">{% endif %}
-    <div class="bubble">
-      <div class="who">{{ brand.ai if brand else '舰载AI' }}</div>
-      <div class="title">{{ title }}</div>
-      {% for line in lines %}<div class="line">{{ line }}</div>{% endfor %}
-      {% if items %}
-      <div class="items">
-        {% for it in items %}<div class="item"><div class="no">{{ loop.index }}</div><div>{{ it }}</div></div>{% endfor %}
-      </div>
-      {% endif %}
-      {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+  {{ deco.strip(brand) }}
+  <header class="header" data-mood="{{ mood }}" data-title="{{ title }}">
+    <h1>{{ title }}</h1>
+  </header>
+  <main class="content">
+    {% if chibi or lines %}
+    <div class="details">
+      {% if chibi %}<img class="chibi" src="{{ chibi }}" alt="">{% endif %}
+      {% if lines %}<div class="lines statuses">{% for line in lines %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
     </div>
-  </div>
-  <div class="foot">{% if brand %}{{ deco.signature(brand) }}{% endif %}</div>
+    {% endif %}
+    {% if items %}
+    <h2>候选结果</h2>
+    <ol class="items statuses">
+      {% for item in items %}<li class="item"><span class="no">{{ loop.index }}</span><span>{{ item }}</span></li>{% endfor %}
+    </ol>
+    {% endif %}
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    <footer class="footer">
+      <span>{{ deco.signature(brand) }}</span>
+      {% if generated_at %}<span>生成于 {{ generated_at }}</span>{% endif %}
+    </footer>
+  </main>
 </body>
 </html>

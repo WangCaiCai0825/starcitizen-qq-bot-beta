@@ -197,7 +197,8 @@ def _shorten(paragraphs: list[str], limit: int) -> list[str]:
     return out
 
 
-def org_context(o: Organization, logo: str | None, banner: str | None, full: bool = False) -> dict[str, Any]:
+def org_context(o: Organization, logo: str | None, banner: str | None, full: bool = False,
+                *, background: str | None = None) -> dict[str, Any]:
     tags = [{"text": _ORG_MODEL.get(o.model or "", o.model)} if o.model else None]
     tags.append({"text": _COMMITMENT.get(o.commitment or "", o.commitment)} if o.commitment else None)
     tags.append({"text": "角色扮演"} if o.roleplay else None)
@@ -228,6 +229,7 @@ def org_context(o: Organization, logo: str | None, banner: str | None, full: boo
         "avatar": logo,
         "avatar_style": "contain",
         "banner": banner,
+        "org_background": background,
         "tags": [t for t in tags if t],
         "facts": [
             _fact("成员", f"{num(o.members)} 人" if o.members is not None else None),
@@ -734,7 +736,7 @@ def ccu_wb_context(ships: Sequence[Any], zh: dict[str, str], now: Any) -> dict[s
         "facts": [_fact("WB 在售", f"{len(wb)} 艘"), _fact("能升级过去的船", f"{targets} 艘")],
         "sections": [{
             "title": "WB 升级目标", "note": "按省得多少排序", "kind": "table",
-            "headers": ["目标舰船", "官网价", "WB 价", "比原价", "普通升级", "库存"], "num": [],
+            "headers": ["目标舰船", "官网估值", "WB 估值", "比原价", "普通升级", "库存"], "num": [],
             "rows": rows, "empty": "官网此刻没有 WB 升级在卖",
             "hint": "全部在售的船：/ccu　算两艘船之间的升级差价：/ccu <起点船> <目标船>，例如 /ccu 300i 卡拉克",
         }, {
@@ -811,13 +813,13 @@ def warbond_context(store: Sequence[Any], upgrades: Sequence[Any], zh: dict[str,
     if best > 0:
         facts.append(_fact("最多省", _usd(best)))
     return {
-        "title": "官网实时 WB CCU",
-        "subtitle": "RSI 舰船升级商店 · 战争债券（Warbond）",
-        "caption": f"实时查询于 {now:%H:%M:%S}（北京时间）· 只列官网此刻真能买的 · 美元，不含税",
+        "title": "官网 WB 整船与升级",
+        "subtitle": "RSI 商店 · 战争债券（Warbond）",
+        "caption": f"查询于 {now:%H:%M:%S}（北京时间）· 美元，税费以结算为准",
         "facts": facts,
         "sections": [{
             "title": "WB CCU（WB 升级）", "note": "从便宜的船升级过去，按省得多少排", "kind": "table",
-            "headers": ["目标舰船", "官网价", "WB 价", "比原价", "库存"], "num": [],
+            "headers": ["目标舰船", "官网估值", "WB 估值", "比原价", "库存"], "num": [],
             "rows": up_rows, "empty": "官网此刻没有 WB 升级在卖",
             "hint": "算从你的船升过去要补多少：/ccu <起点船> <目标船>，例如 /ccu 黑弯刀 银河",
         }, {
@@ -869,6 +871,86 @@ def ccu_path_context(src: Any, dst: Any, zh: dict[str, str], now: Any) -> dict[s
 # ---------- 官方更新：补丁说明和 Comm-Link ----------
 
 _CHANNEL_ZH = {"LIVE": "正式服", "PTU": "测试服", "EPTU": "测试服（早期）", "Evocati": "内测", "Hotfix": "热修复"}
+
+
+def official_brief_context(message: str) -> dict[str, Any]:
+    """从队列中保留的完整文字恢复卡片，重试和升级前的消息也能绘制。"""
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    heading = lines.pop(0) if lines else ""
+    category, separator, title = heading.removeprefix("【").partition("】")
+    if not separator:
+        category, title = "RSI 官网资讯", heading
+    url = lines.pop() if lines and lines[-1].startswith("https://") else ""
+    original = lines.pop(0) if lines and lines[0].startswith("原题：") else ""
+    sections = []
+    if category == "RSI 商店变动":
+        url = url or "https://robertsspaceindustries.com/pledge/"
+        # 每个商品行已经使用官方商店快照生成的状态与价格。分列前先区分整船和升级目标估值。
+        body = []
+        for kind in ("整船 WB", "WB CCU"):
+            rows = []
+            for line in lines:
+                if line.startswith(kind + " "):
+                    status, sep, label = line[len(kind) + 1:].partition("｜")
+                    if sep:
+                        rows.append([_cell(status), _cell(label)])
+                        body.append(line)
+            if rows:
+                sections.append({"kind": "table", "title": kind, "headers": ["变动", "商品"],
+                                 "rows": rows, "num": []})
+        lines = [line for line in lines if line not in body]
+    body_title = ""
+    if lines[:1] == ["原文要点"] and len(lines) > 1:
+        body_title = lines.pop(0)
+    if category in ("游戏补丁", "官网资讯") and lines and all(line.startswith("• ") for line in lines):
+        groups = []
+        for line in lines:
+            point = line.removeprefix("• ").strip()
+            label, divider, detail = point.partition("｜")
+            if not (divider and detail.strip() and 0 < len(label.strip()) <= 12):
+                label, detail = "", point
+            label = label.strip()
+            if not groups or groups[-1]["label"] != label:
+                groups.append({"label": label, "points": []})
+            groups[-1]["points"].append(detail.strip())
+        sections.append({"kind": "brief", "title": body_title, "groups": groups})
+    elif lines:
+        sections.append({"kind": "text", "title": body_title, "paragraphs": [line.removeprefix("• ") for line in lines]})
+    source = {"游戏补丁": "RSI Spectrum", "官网资讯": "RSI Comm-Link", "RSI 商店变动": "RSI 公开商店"}
+    return {"title": title.strip() or category, "subtitle": original or (category if title.strip() else ""),
+            "sections": sections, "source": source.get(category, "RSI 官网"), "official_url": url,
+            "url_label": "官方商店" if category == "RSI 商店变动" else "官方原文"}
+
+
+def official_query_text(context: dict[str, Any]) -> str:
+    """渲染不可用时，从刚查询的同一批字段构建可在群内发送的文字。"""
+    lines = [context["title"]]
+    for section in context.get("sections", []):
+        if section.get("title"):
+            lines.append(section["title"])
+        if section["kind"] == "table":
+            lines.append(" · ".join(x for x in section["headers"] if x))
+            rows = section["rows"]
+            lines.extend(" · ".join(str(cell["v"]) for cell in row if cell.get("v")) for row in rows)
+            if not rows and section.get("empty"):
+                lines.append(section["empty"])
+        elif section["kind"] == "brief":
+            for group in section["groups"]:
+                if group["label"]:
+                    lines.append(group["label"])
+                lines.extend(group["points"])
+        else:
+            lines.extend(section.get("paragraphs", []))
+    output = []
+    used = 0
+    for line in lines:
+        size = len(line.encode("utf-8")) + 1
+        if used + size > 1840:
+            output.append("篇幅所限，其余内容请查看 RSI 官网。")
+            break
+        used += size
+        output.append(line)
+    return "\n".join(output)
 
 
 def patch_summary_context(note: Any, summary: Any, now: Any) -> dict[str, Any]:

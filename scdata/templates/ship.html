@@ -72,16 +72,17 @@
 </style>
 </head>
 <body>
+  {% if brand %}
+  {{ deco.asset_header(brand, zh_name or en_name, en_name if zh_name else none, manufacturer, image) }}
+  {% else %}
   <div class="hero" {% if image %}style="background-image: url('{{ image }}')"{% endif %}>
-    {{ deco.brand_bar(brand, "舰船档案") }}
-    {{ deco.butterflies(brand) }}
-    {{ deco.waves(brand) }}
     <div class="title">
       <h1>{{ zh_name or en_name }}</h1>
       {% if zh_name %}<div class="en">{{ en_name }}</div>{% endif %}
       {% if manufacturer %}<div class="manu">{{ manufacturer }}</div>{% endif %}
     </div>
   </div>
+  {% endif %}
   <div class="content">
     <div class="tags">
       {% for t in tags %}<span class="tag">{{ t }}</span>{% endfor %}
@@ -185,9 +186,13 @@
     </div>
     {% endif %}
 
+    {% set source %}
+      {%- if npc %}数据：starcitizen.tools 维基{% elif concept %}数据：RSI 舰船矩阵（经 Star Citizen Wiki）{% else %}数据：Star Citizen Wiki · UEX{% endif %}　图片：starcitizen.tools
+    {%- endset %}
+    {% if brand %}<div class="srcnote">{{ source }}{% if version %} · {{ version }}{% endif %}</div>{% endif %}
     <div class="footer">
-      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}{% if npc %}数据：starcitizen.tools 维基{% elif concept %}数据：RSI 舰船矩阵（经 Star Citizen Wiki）{% else %}数据：Star Citizen Wiki · UEX{% endif %}　图片：starcitizen.tools{% endif %}</span>
-      <span>{% if brand %}Wiki · UEX · {% endif %}{{ version }}{% if version and generated_at %} · {% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
+      <span>{% if brand %}{{ deco.signature(brand) }}{% else %}{{ source }}{% endif %}</span>
+      <span>{% if not brand and version %}{{ version }}{% if generated_at %} · {% endif %}{% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
     </div>
   </div>
 </body>

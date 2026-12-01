@@ -38,10 +38,13 @@ async def item_image(ref: ItemRef) -> Message | str:
     return Message(MessageSegment.image(picture))
 
 
-async def panel_image(render: Awaitable[bytes], what: str) -> Message | str:
-    """实时信息卡片（玩家、舰队、状态、价格……）。数据源出错时把异常抛给 guard 回复错误信息。"""
+async def panel_image(render: Awaitable[bytes | str], what: str) -> Message | str:
+    """将卡片图片转为消息，保留查询返回的文字；数据源错误交给 guard。"""
     try:
-        return Message(MessageSegment.image(await render))
+        result = await render
+        if isinstance(result, str):
+            return result
+        return Message(MessageSegment.image(result))
     except DataSourceError:
         raise
     except Exception:

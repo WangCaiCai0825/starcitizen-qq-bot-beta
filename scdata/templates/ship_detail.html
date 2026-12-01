@@ -75,20 +75,24 @@
   .part { color: var(--muted); font-size: 14px; }
 {% if brand %}
 {% include '_shore.css' %}
-  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
 {% endif %}
 </style>
 </head>
 <body>
 {% if part == 1 %}
+  {% if brand %}
+  {% set ship_caption %}详细资料 · 1/2 战斗篇{% if manufacturer %} · {{ manufacturer }}{% endif %}{% if role %} · {{ role }}{% endif %}{% if size_class %} · 尺寸等级 {{ size_class }}{% endif %}{% endset %}
+  {{ deco.asset_header(brand, zh_name or en_name, en_name if zh_name else none, ship_caption, image) }}
+  {% else %}
   <div class="hero" {% if image %}style="background-image: url('{{ image }}')"{% endif %}>
-    {% if brand %}{{ deco.brand_bar(brand, "详细资料 1/2 战斗篇") }}{{ deco.butterflies(brand) }}{{ deco.waves(brand) }}{% else %}<div class="badge">详细资料 · 1/2 战斗篇</div>{% endif %}
+    <div class="badge">详细资料 · 1/2 战斗篇</div>
     <div class="title">
       <h1>{{ zh_name or en_name }}</h1>
       {% if zh_name %}<div class="en">{{ en_name }}</div>{% endif %}
       <div class="manu">{{ manufacturer or '' }}{% if role %} · {{ role }}{% endif %}{% if size_class %} · 尺寸等级 {{ size_class }}{% endif %}</div>
     </div>
   </div>
+  {% endif %}
   <div class="content">
     <div class="hp">
       {% for label, value in hp_bar %}
@@ -156,15 +160,18 @@
         {% for k, v in defense.penetration %}<div class="kv"><div class="k">穿透后{{ k }}</div><div class="v">{{ v }}</div></div>{% endfor %}
       </div>
     </div>
-    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX　装甲伤害为受到伤害的变化，负数 = 减伤</div>{% endif %}
+    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki · UEX　装甲伤害为受到伤害的变化，负数 = 减伤{% if version %} · {{ version }}{% endif %}</div>{% endif %}
     <div class="footer">
       <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki · UEX　装甲伤害为受到伤害的变化，负数 = 减伤{% endif %}</span>
-      <span>{{ version }}{% if version and generated_at %} · {% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
+      <span>{% if not brand and version %}{{ version }}{% if generated_at %} · {% endif %}{% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
     </div>
   </div>
 {% else %}
-  {{ deco.strip(brand, "详细资料 2/2 系统篇") }}
+  {% if brand %}
+  {{ deco.asset_header(brand, zh_name or en_name, en_name if zh_name else none, "详细资料 · 2/2 系统篇", none) }}
+  {% else %}
   <div class="mini-head"><h1>{{ zh_name or en_name }}<small>{% if zh_name %}{{ en_name }} · {% endif %}详细资料 · 2/2 系统篇</small></h1></div>
+  {% endif %}
   <div class="content">
     <h2>飞行性能</h2>
     <div class="grid2">
@@ -218,10 +225,10 @@
     <h2>背景</h2>
     <div class="panel story">{% for p in story %}<p>{{ p }}</p>{% endfor %}</div>
     {% endif %}
-    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki　信号和系统占用按护盾模式统计</div>{% endif %}
+    {% if brand %}<div class="srcnote">数据：Star Citizen Wiki　信号和系统占用按护盾模式统计{% if version %} · {{ version }}{% endif %}</div>{% endif %}
     <div class="footer">
       <span>{% if brand %}{{ deco.signature(brand) }}{% else %}数据：Star Citizen Wiki　信号和系统占用按护盾模式统计{% endif %}</span>
-      <span>{{ version }}{% if version and generated_at %} · {% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
+      <span>{% if not brand and version %}{{ version }}{% if generated_at %} · {% endif %}{% endif %}{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
     </div>
   </div>
 {% endif %}

@@ -69,11 +69,12 @@ def _date_of(m: re.Match[str], now: datetime) -> date | None:
         mon, mday = int(m.group("mon")), int(m.group("mday"))
         if not (1 <= mon <= 12 and 1 <= mday <= 31):
             return None
-        for year in (today.year, today.year + 1):
+        # 覆盖下一次闰日，包括跨过非闰世纪年的情况。
+        for year in range(today.year, today.year + 9):
             try:
                 d = date(year, mon, mday)
             except ValueError:
-                return None
+                continue
             if d >= today:
                 return d
     if m.group("dayonly"):
@@ -89,7 +90,8 @@ def _date_of(m: re.Match[str], now: datetime) -> date | None:
         return None
     if m.group("wd"):
         target = _WEEKDAYS.index(m.group("wd").replace("天", "日"))
-        ahead = (target - today.weekday()) % 7 + (7 if m.group("nextweek") else 0)
+        ahead = target - today.weekday()
+        ahead = 7 + ahead if m.group("nextweek") else ahead % 7
         return today + timedelta(days=ahead)
     return None
 
@@ -115,10 +117,13 @@ def parse_start(text: str, now: datetime | None = None) -> tuple[float | None, s
     if hour > 23 or minute > 59:
         return None, " ".join(text.split())
     on = _date_of(m, now)
+    if on is None and (m.group("mon") or m.group("dayonly")):
+        return None, " ".join(text.split())
+    explicit_date = on is not None or bool(day)
     if on is None:
         on = now.date() + timedelta(days=_DAY_WORDS.get(day, 0))
     start = datetime(on.year, on.month, on.day, hour, minute, tzinfo=TZ)
-    if not day and _date_of(m, now) is None and start <= now:
+    if not explicit_date and start <= now:
         start += timedelta(days=1)
     return start.timestamp(), _cut(text, m)
 
@@ -158,6 +163,8 @@ def parse_request(text: str, now: datetime | None = None) -> BeaconRequest:
         size = max(1, min(int(m.group(1)), MAX_SIZE))
         tokens.pop(0)
     start_at, note = parse_start(" ".join(tokens), now)
+    if start_at is None and _WHEN_RE.search(note):
+        raise BeaconError("集结日期或时间无效，请检查后重新输入")
     # 时间写在人数前面时（「采矿 今晚9点 3」），人数这时才露出来
     rest = note.split()
     if size is None and rest and (m := _SIZE_RE.match(rest[0])) and start_at is not None:
@@ -259,13 +266,18 @@ class BeaconStore:
         # 保留旧版 expires_at 兼容历史记录；目前按可调整的 start_at 计算解散时间。
         self._add_column("beacons", "start_at", "REAL")
         self._add_column("beacons", "reminded", "INTEGER NOT NULL DEFAULT 0")
+        self._add_column("beacons", "source_message_id", "TEXT")
         self._add_column("beacon_members", "waitlist", "INTEGER NOT NULL DEFAULT 0")
         self._db.execute("CREATE INDEX IF NOT EXISTS idx_beacons_status_start ON beacons(status, start_at)")
+        self._db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_beacons_source ON beacons(group_id, source_message_id)"
+        )
 
     def _add_column(self, table: str, column: str, spec: str) -> None:
-        columns = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
-        if column not in columns:
-            with self._lock, self._db:
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            columns = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
+            if column not in columns:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {spec}")
 
     def close(self) -> None:
@@ -281,7 +293,10 @@ class BeaconStore:
                 (EXPIRED, OPEN, FULL, now - EXPIRE_AFTER_START),
             ).rowcount
 
-    def create(self, group_id: str, creator: Member, request: BeaconRequest, now: float | None = None) -> Beacon:
+    def create(
+        self, group_id: str, creator: Member, request: BeaconRequest, now: float | None = None,
+        *, source_message_id: str | None = None,
+    ) -> Beacon:
         now = time.time() if now is None else now
         if _past_deadline(request.start_at, now):
             raise BeaconError("这个开始时间距现在已有 5 小时，请重新指定")
@@ -290,11 +305,18 @@ class BeaconStore:
         with self._lock, self._db:
             cur = self._db.execute(
                 "INSERT INTO beacons (group_id, kind, size, note, creator_id, creator_name, created_at, expires_at,"
-                " status, start_at, reminded) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                " status, start_at, reminded, source_message_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)"
+                " ON CONFLICT(group_id, source_message_id) DO NOTHING",
                 (group_id, request.kind, request.size, request.note, creator.user_id, creator.name, now, OPEN,
-                 request.start_at, int(reminded)),
+                 request.start_at, int(reminded), source_message_id),
             )
-        return self.get(cur.lastrowid, now=now)  # type: ignore[arg-type,return-value]
+            beacon_id = cur.lastrowid
+            if not cur.rowcount:
+                beacon_id = self._db.execute(
+                    "SELECT id FROM beacons WHERE group_id = ? AND source_message_id = ?",
+                    (group_id, source_message_id),
+                ).fetchone()["id"]
+            return self.get(beacon_id, now=now)  # type: ignore[arg-type,return-value]
 
     def get(self, beacon_id: int, *, now: float | None = None) -> Beacon | None:
         with self._lock:

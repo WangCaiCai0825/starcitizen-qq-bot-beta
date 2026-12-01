@@ -219,10 +219,7 @@ async def _warm_and_prerender(service: SCService) -> None:
     if service.database() is None:
         logger.info("首次运行，正在建立本地游戏数据库（全部飞船和物品，约需几分钟）")
     if await service.ensure_database():
-        # 库里多了新数据（比如蓝图），今天已经生成的物品卡片作废重画
-        dropped = card_cache(service).drop("item_")
-        if dropped:
-            logger.info(f"本地库已更新，重新生成 {dropped} 张物品卡片")
+        card_cache(service).invalidate()
     await _prerender(service)
 
 
@@ -251,6 +248,7 @@ async def _refresh() -> None:
     await service.refresh_static()
     # 价格等缓存也一起清掉，让新一天的图片用最新数据生成
     service.memo.clear()
+    card_cache(service).invalidate()
     await _prerender(service)
 
 

@@ -57,6 +57,7 @@ def test_parse_request(text, expected):
         ("31号晚上9点", datetime(2026, 10, 31, 21, 0), ""),
         ("周六晚上8点", datetime(2026, 10, 31, 20, 0), ""),
         ("下周日 15:00", datetime(2026, 11, 8, 15, 0), ""),
+        ("2月29日 21:00", datetime(2028, 2, 29, 21, 0), ""),
         ("1月2日 20:00", datetime(2027, 1, 2, 20, 0), ""),  # 今年已经过了的日期算明年
         ("4.10版本 测试", None, "4.10版本 测试"),  # 版本号不当日期
     ],
@@ -71,6 +72,19 @@ def test_request_with_time_before_size():
     assert (r.kind, r.size, r.note) == ("采矿", 3, "Daymar")
     assert datetime.fromtimestamp(r.start_at, TZ).replace(tzinfo=None) == datetime(2026, 10, 26, 21, 0)
     assert when_text(r.start_at, NOW) == "今天 21:00"
+
+
+def test_next_monday_from_weekend():
+    saturday = datetime(2026, 11, 28, 16, tzinfo=TZ)
+    start, _ = parse_start("下周一 21:00", saturday)
+    assert datetime.fromtimestamp(start, TZ) == datetime(2026, 11, 30, 21, tzinfo=TZ)
+
+
+@pytest.mark.parametrize("invalid", ["2月31日 21:00", "32号 20:00", "明天25:10"])
+def test_invalid_schedule_is_not_used_as_today_or_an_unscheduled_rally(invalid):
+    assert parse_start(invalid, NOW) == (None, invalid)
+    with pytest.raises(BeaconError, match="日期或时间无效"):
+        parse_request(f"采矿 3 {invalid}", NOW)
 
 
 @pytest.fixture

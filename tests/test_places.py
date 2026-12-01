@@ -1,5 +1,8 @@
+import pytest
+
 from scdata import places
 from scdata.localization import Localization
+from scdata.search import normalize
 
 PHRASES = {
     "ruin station": "废墟空间站",
@@ -40,3 +43,38 @@ def test_ship_shops_say_they_sell_ships():
     assert place_zh("Astro Armada - Area 18").startswith("天文舰队飞船店")
     assert place_zh("Teach's Ship Shop - Levski").startswith("蒂奇飞船店")
     assert place_zh("New Deal Lorville") == "全新交易飞船店 - 罗威尔"
+
+
+def test_place_names_resolve_without_collisions():
+    owners = {}
+    for place in places.PLACES:
+        for name in (place.zh, place.en, *place.aliases):
+            assert owners.setdefault(normalize(name), place) == place
+            assert places.find_place(name) == place
+    assert places.find_place("Ａ１８") == places.find_place("Area 18")
+    assert places.find_place("奥利森").en == "Orison"
+    assert places.find_place("nb").en == "New Babbage"
+    assert places.find_place("mt").en == "microTech"
+    for unknown in ("GH", "海盗站", "监狱", "大巴", "新巴贝"):
+        assert places.find_place(unknown) is None
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("阿伯丁监狱", "克莱舍尔劳教所（Klescher Rehabilitation Facility）\n斯坦顿星系 · 赫斯顿卫星阿伯丁"),
+    ("戴马尔", "戴玛尔（Daymar）\n斯坦顿星系 · 十字军星的卫星"),
+    ("GH", "没有收录这个地点名称，请试试完整的中文名或英文名。"),
+    ("", "用法：/地点 <地名或别称>，例如 /地点 奥利森、/地点 A18"),
+])
+async def test_official_place_command(app, query, expected):
+    from nonebot.adapters.qq import Bot
+    from nonebot.adapters.qq.config import BotInfo
+    from test_qq_official import qq_group_event
+
+    from src.plugins.sc_query.lookups import place_cmd
+
+    event = qq_group_event(f"/地点 {query}".strip())
+    async with app.test_matcher(place_cmd) as ctx:
+        bot = ctx.create_bot(base=Bot, bot_info=BotInfo(id="test", secret=""))
+        ctx.receive_event(bot, event)
+        ctx.should_call_send(event, expected)
+        ctx.should_finished(place_cmd)

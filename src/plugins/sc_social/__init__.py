@@ -1,5 +1,6 @@
-"""群聊社交：新人进群欢迎、退群 o7、群友发梗词时回表情（文案见 data/social.yaml）。"""
+"""群聊社交：新人进群欢迎、退群 o7、群友发梗词时回表情（文案见 data/social.local.yaml）。"""
 
+import asyncio
 import random
 import re
 import time
@@ -21,21 +22,21 @@ from nonebot.exception import FinishedException
 from nonebot.plugin import PluginMetadata
 from nonebot.rule import Rule
 
-from scdata.brand import ASSETS
+from scdata.brand import ASSETS, SOCIAL_FILE
 from scdata.brand import is_fleet_group as brand_is_fleet
 from scdata.card_builder import say_card
 from src.plugins.sc_core import keep_on_napcat, who
 
-CONFIG_FILE = Path("data/social.yaml")
+from .failover import handling_members, is_target_group
 
 __plugin_meta__ = PluginMetadata(
     name="群聊社交",
     description="新人进群欢迎、退群告别、梗词表情回复",
-    usage="自动触发，文案在 data/social.yaml 里修改",
+    usage="自动触发，文案在 data/social.local.yaml 里修改",
 )
 
 
-def load_config(path: Path = CONFIG_FILE) -> dict[str, Any]:
+def load_config(path: Path = SOCIAL_FILE) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
@@ -135,19 +136,22 @@ def titles(group_id: int, role: str | None = None) -> dict[str, str]:
     return {"title": title, "everyone": f"各位{title}"}
 
 
-def _text(kind: str, group_id: int) -> tuple[str, list[str]] | None:
+def _text(kind: str, group_id: int, *, takeover: bool = False) -> tuple[str, list[str]] | None:
     """某个群的欢迎 / 告别文案（标题模板、各行模板）；关掉了返回 None。"""
     cfg = config.get(kind) or {}
-    if not cfg.get("enabled", True):
+    if not takeover and not cfg.get("enabled", True):
         return None
     which = "fleet" if is_fleet_group(group_id) else "group"
     section = cfg.get(which) or {}
-    # 个别群的专用文案优先（data/social.yaml 的 groups）
-    override = ((config.get("groups") or {}).get(int(group_id)) or {}).get(kind)
-    if override:
-        section = override
+    # 个别群的专用文案优先（data/social.local.yaml 的 groups）
+    groups = config.get("groups") or {}
+    group = groups.get(int(group_id)) or groups.get(str(group_id)) or {}
+    section = group.get(kind) or section
     default_title, default_lines = _DEFAULTS[(kind, which)]
-    return str(section.get("title") or default_title), [str(x) for x in section.get("lines") or default_lines]
+    lines = [str(x) for x in section.get("lines") or default_lines]
+    if kind == "welcome" and (server_id := (group.get("kook") or {}).get("server_id")):
+        lines.append(f"群 KOOK 语音服务器号：{server_id}")
+    return str(section.get("title") or default_title), lines
 
 
 async def _group_name(bot: Bot, group_id: int) -> str:
@@ -245,15 +249,49 @@ async def napcat_online() -> bool:
     return bool((status or {}).get("online"))
 
 
-def official_texts(kind: str, group_id: int | None) -> tuple[str, list[str]] | None:
+def official_texts(kind: str, group_id: int | None, *, takeover: bool = False,
+                   member_name: str | None = None) -> tuple[str, list[str]] | None:
     """官方机器人用的欢迎 / 告别文案（已经填好称呼）；这个群关掉了返回 None。"""
-    text = _text(kind, group_id or 0)
+    text = _text(kind, group_id or 0, takeover=takeover)
     if text is None:
         return None
     who = titles(group_id or 0)
-    name = ("新" if kind == "welcome" else "一位") + who["title"]
+    name = member_name or (("新" if kind == "welcome" else "一位") + who["title"])
+    title = "欢迎加入本群！" if takeover and kind == "welcome" and not member_name else text[0]
     group = "本群"  # 官方机器人查不到群名；配了专用文案的群一般不用 {group}
-    return _fill(text[0], name=name, group=group, **who), [_fill(x, name=name, group=group, **who) for x in text[1]]
+    return _fill(title, name=name, group=group, **who), [_fill(x, name=name, group=group, **who) for x in text[1]]
+
+
+# QQ 重新推送同一成员事件时，已经尝试发送的通知不再发第二遍。
+_takeover_events: dict[tuple, None] = {}
+_join_names: dict[tuple[str, str, str], tuple[float, str]] = {}
+_APPLICATION_MAX_AGE = 24 * 3600
+_lookup_blocked_until = 0.0
+
+
+async def _welcome_name(bot, event) -> str | None:
+    global _lookup_blocked_until
+    joined_at = event.timestamp.timestamp()
+    key = (getattr(bot, "self_id", ""), event.group_openid, event.member_openid)
+    application = _join_names.get(key)
+    if application and application[0] <= joined_at + 1:
+        del _join_names[key]
+        if application[0] >= max(joined_at, time.time()) - _APPLICATION_MAX_AGE:
+            return application[1]
+    if time.monotonic() < _lookup_blocked_until:
+        return None
+    try:
+        member = await asyncio.wait_for(
+            bot.get_group_member(group_openid=event.group_openid, member_openid=event.member_openid), timeout=3,
+        )
+    except Exception as exc:
+        if getattr(exc, "code", None) == 11253:
+            _lookup_blocked_until = time.monotonic() + 600
+        return None
+    name = getattr(member, "username", None)
+    if getattr(member, "member_openid", None) == event.member_openid and isinstance(name, str):
+        return " ".join(name.split()) or None
+    return None
 
 
 async def _official_member_card(kind: str, mood: str, bot: Any, event: Any) -> None:
@@ -262,12 +300,32 @@ async def _official_member_card(kind: str, mood: str, bot: Any, event: Any) -> N
     from src.plugins.sc_core import official_primary, to_qq_message
 
     group_id = real_group_id(event.group_openid)
-    if not official_primary() and group_id is not None and await napcat_online():
+    takeover = handling_members(bot, event.group_openid)
+    if not takeover and not official_primary() and group_id is not None and await napcat_online():
         return  # 小号在线，小号那边会发
-    text = official_texts(kind, group_id)
+    if takeover:
+        identity = event.event_id or (event.member_openid, event.timestamp)
+        key = (event.group_openid, kind, identity)
+        if key in _takeover_events:
+            return
+        _takeover_events[key] = None
+        if len(_takeover_events) > 4096:
+            del _takeover_events[next(iter(_takeover_events))]
+    name = await _welcome_name(bot, event) if takeover and kind == "welcome" else None
+    text = official_texts(kind, group_id, takeover=takeover, member_name=name)
     if text is None:
+        if kind == "welcome":
+            _join_names.pop((getattr(bot, "self_id", ""), event.group_openid, getattr(event, "member_openid", "")), None)
         return
     message = to_qq_message(await _card(mood, *text))
+    if takeover:
+        # 渲染需要时间，正式版此时可能已经上线。进退群事件使用主动群消息。
+        if handling_members(bot, event.group_openid):
+            try:
+                await bot.send_to_group(group_openid=event.group_openid, message=message)
+            except Exception as exc:
+                logger.warning("备份机器人群成员通知发送失败（{}）", type(exc).__name__)
+        return
     try:  # 先按事件被动回复（不占主动消息额度），不行再主动发
         await bot.send_to_group(group_openid=event.group_openid, message=message, event_id=event.event_id)
     except Exception as e:
@@ -289,6 +347,31 @@ except ImportError:  # 没装官方机器人适配器
     QQBot = None
 
 if QQBot is not None:
+    from nonebot.adapters.qq import GroupJoinRequestEvent
+
+    join_requests = on_notice(priority=10, block=False)
+
+    @join_requests.handle()
+    async def _remember_join_request(bot: QQBot, event: GroupJoinRequestEvent) -> None:
+        """匹配同一群、同一成员的申请与入群通知。只暂存昵称，不处理审批。"""
+        if not is_target_group(bot, event.group_openid) or event.bot:
+            return
+        stamp = event.apply_at.timestamp()
+        name = " ".join(event.username.split())
+        oldest = time.time() - _APPLICATION_MAX_AGE
+        if not name or stamp < oldest:
+            return
+        for key in [key for key, entry in _join_names.items() if entry[0] < oldest]:
+            del _join_names[key]
+        key = (bot.self_id, event.group_openid, event.member_openid)
+        previous = _join_names.get(key)
+        if previous and previous[0] > stamp:
+            return
+        _join_names.pop(key, None)
+        _join_names[key] = (stamp, name)
+        if len(_join_names) > 512:
+            del _join_names[next(iter(_join_names))]
+
     official_welcome = on_notice(priority=10, block=False)
     official_farewell = on_notice(priority=10, block=False)
 
@@ -345,7 +428,7 @@ async def _meme(event: Event) -> None:
     await meme.finish(await _card(str(reply.get("mood") or "think"), title, lines))
 
 
-# ---------- /kook：KOOK 语音服务器信息（data/social.yaml 的 kook） ----------
+# ---------- /kook：KOOK 语音服务器信息（data/social.local.yaml 的 kook） ----------
 
 kook_cmd = on_command("kook", aliases={"KOOK", "Kook", "开黑", "语音"}, priority=10, block=True)
 
@@ -364,7 +447,7 @@ async def _kook(event: Event) -> None:
 
     cfg = kook_config(who.group_id(event))
     if not cfg.get("server_id") and not cfg.get("invite"):
-        await kook_cmd.finish("还没有配置 KOOK 服务器（data/social.yaml 的 kook）")
+        await kook_cmd.finish("还没有配置 KOOK 服务器（data/social.local.yaml 的 kook）")
     try:
         await kook_cmd.finish(Message(MessageSegment.image(await kook_card(cfg))))
     except FinishedException:

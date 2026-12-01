@@ -37,8 +37,8 @@ class CardRenderer:
     async def _ensure_browser(self) -> Browser:
         async with self._lock:
             if self._browser is None or not self._browser.is_connected():
-                if self._playwright is None:
-                    self._playwright = await async_playwright().start()
+                await self._close_locked()
+                self._playwright = await async_playwright().start()
                 self._browser = await self._launch()
                 logger.info("卡片渲染浏览器已启动")
             return self._browser
@@ -60,32 +60,52 @@ class CardRenderer:
         except PlaywrightError:
             raise last from None
 
-    async def screenshot(self, html: str, width: int = CARD_WIDTH, scale: float = DEFAULT_SCALE) -> bytes:
+    async def screenshot(self, html: str, width: int = CARD_WIDTH, scale: float = DEFAULT_SCALE,
+                         *, lossless: bool = False) -> bytes:
         try:
-            return await self._screenshot(html, width, scale)
+            return await self._screenshot(html, width, scale, lossless)
         except PlaywrightError as e:
             # Chromium 偶尔会截图失败（Unable to capture screenshot），换一个新页面重试一次
             logger.warning("截图失败，重试一次：%s", e)
-            return await self._screenshot(html, width, scale)
+            return await self._screenshot(html, width, scale, lossless)
 
-    async def _screenshot(self, html: str, width: int, scale: float) -> bytes:
+    async def _screenshot(self, html: str, width: int, scale: float, lossless: bool) -> bytes:
         browser = await self._ensure_browser()
-        # 默认 2 倍像素密度，手机上看文字更清楚；很长的图可以调低，避免 QQ 上传超时
-        page = await browser.new_page(viewport={"width": width, "height": 100}, device_scale_factor=scale)
+        try:
+            page = await browser.new_page(viewport={"width": width, "height": 100}, device_scale_factor=scale)
+        except Exception as exc:
+            # 驱动退出后 is_connected() 仍可能为真，重试必须换掉这组句柄。
+            async with self._lock:
+                if self._browser is browser:
+                    await self._close_locked()
+            raise PlaywrightError(f"无法创建卡片页面：{exc}") from exc
         try:
             # 图片都已内嵌为 data URI，不依赖外网，load 即可
             await page.set_content(html, wait_until="load", timeout=15_000)
+            if lossless:
+                return await page.screenshot(full_page=True, type="png")
             return await page.screenshot(full_page=True, type="jpeg", quality=JPEG_QUALITY)
         finally:
             await page.close()
 
     async def close(self) -> None:
-        if self._browser is not None:
-            await self._browser.close()
-            self._browser = None
-        if self._playwright is not None:
-            await self._playwright.stop()
-            self._playwright = None
+        async with self._lock:
+            await self._close_locked()
+
+    async def _close_locked(self) -> None:
+        browser, self._browser = self._browser, None
+        driver, self._playwright = self._playwright, None
+        try:
+            if browser is not None:
+                await browser.close()
+        except Exception as exc:
+            logger.debug("清理卡片浏览器：%s", exc)
+        finally:
+            if driver is not None:
+                try:
+                    await driver.stop()
+                except Exception as exc:
+                    logger.debug("清理卡片渲染驱动：%s", exc)
 
 
 _renderer: CardRenderer | None = None

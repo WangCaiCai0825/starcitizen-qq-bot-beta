@@ -1,10 +1,10 @@
 {# 黑海岸 · 守岸人主题的装饰。brand 为 None 时什么都不输出，卡片保持原样。 #}
 
-{% macro brand_bar(brand, label) %}
+{% macro brand_bar(brand) %}
 {% if brand %}
 <div class="brand">
   {% if brand.fleet %}<div class="fleet">{% if brand.logo %}<img src="{{ brand.logo }}">{% endif %}{{ brand.fleet }}</div>{% else %}<div></div>{% endif %}
-  <div class="ai">{% if brand.avatar %}<img src="{{ brand.avatar }}">{% endif %}{{ brand.ai }} · {{ label }}</div>
+  <div class="ai">{% if brand.avatar %}<img src="{{ brand.avatar }}">{% endif %}{{ brand.ai }} · 舰载终端</div>
 </div>
 {% endif %}
 {% endmacro %}
@@ -56,11 +56,21 @@
 {% endmacro %}
 
 {# 没有大图的卡片顶部的品牌栏，带一只小蝴蝶 #}
-{% macro strip(brand, label) %}
+{% macro strip(brand, label=none) %}
 {% if brand %}
 <div class="brand-strip">
-  {{ brand_bar(brand, label) }}
-  {% if brand.butterflies %}<img class="butterfly" src="{{ brand.butterflies[2] }}" style="left: 338px; width: 40px; opacity: .8; transform: rotate(12deg)">{% endif %}
+  {{ brand_bar(brand) }}
+  {% if brand.butterflies %}<img class="butterfly" src="{{ brand.butterflies[2] }}" alt="">{% endif %}
 </div>
 {% endif %}
+{% endmacro %}
+
+{% macro asset_header(brand, title, english, caption, image) %}
+  {{ strip(brand) }}
+  <header class="header asset-header">
+    <h1>{{ title }}</h1>
+    {% if english %}<div class="sub">{{ english }}</div>{% endif %}
+    {% if caption %}<div class="caption">{{ caption }}</div>{% endif %}
+  </header>
+  {% if image %}<figure class="asset-figure"><img src="{{ image }}" alt="{{ title }}"></figure>{% endif %}
 {% endmacro %}

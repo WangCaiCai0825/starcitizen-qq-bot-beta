@@ -11,6 +11,7 @@ from nonebug import App
 import scdata
 from scdata import AnyRef, Settings, VehicleRef
 from scdata import formatters as fmt
+from scdata.card_cache import CardCache
 from scdata.localization import Localization
 from scdata.search import Match
 from scdata.sources.rsi_web import Citizen, MainOrg, Organization
@@ -39,6 +40,9 @@ DETAIL = {
 @dataclass
 class FakeService:
     settings: Settings = Settings(show_links=False)
+
+    def __post_init__(self):
+        self.card_cache = CardCache(self.settings.cache_dir / "cards")
 
     async def find_vehicles(self, query: str):
         if query == "黑弯刀":
@@ -117,7 +121,6 @@ def fake_service(monkeypatch: pytest.MonkeyPatch, tmp_path) -> FakeService:
     monkeypatch.setattr(scdata, "_service", service)
     monkeypatch.setattr(card_builder, "get_renderer", lambda: FakeRenderer())
     monkeypatch.setattr(help_module, "get_renderer", lambda: FakeRenderer())
-    monkeypatch.setattr(help_module, "_cached", {})
     monkeypatch.setattr(cards_module, "say_card", fake_say_card)
     return service
 
@@ -150,6 +153,58 @@ async def test_help(app: App):
         ctx.receive_event(bot, event)
         ctx.should_call_send(event, Message(MessageSegment.image(b"HELP")), result=None)
         ctx.should_finished(help_cmd)
+
+
+@pytest.mark.parametrize(("command", "matcher_name", "card_name", "source_error"), [
+    ("/wb", "wb_cmd", "warbond_card", True),
+    ("/wbccu", "wbccu_cmd", "wbccu_card", True),
+    ("/更新", "news_cmd", "news_card", True),
+    ("/ccu", "ccu_cmd", "ccu_card", False),
+    ("/船厂", "maker_cmd", "manufacturer_card", False),
+])
+async def test_store_and_news_report_failure(app: App, monkeypatch, command, matcher_name, card_name, source_error):
+    from unittest.mock import AsyncMock
+
+    from nonebot.adapters.qq import Bot as QQBot
+    from nonebot.adapters.qq.config import BotInfo
+    from scdata import DataSourceError
+    from src.plugins.sc_query import news
+    from src.plugins.sc_query.cards import RENDER_FAILED
+
+    matcher = getattr(news, matcher_name)
+    failure = DataSourceError("RSI 官网", "网络错误") if source_error else RuntimeError("renderer closed")
+    monkeypatch.setattr(news, card_name, AsyncMock(side_effect=failure))
+    async with app.test_matcher(matcher) as ctx:
+        bot = ctx.create_bot(base=QQBot, bot_info=BotInfo(id="test", secret=""))
+        event = qq_private_message(command)
+        ctx.receive_event(bot, event)
+        ctx.should_call_send(event, say("shock", "查询失败了") if source_error else RENDER_FAILED, result=None)
+        ctx.should_finished(matcher)
+
+
+@pytest.mark.parametrize("command", ["/补丁总结", "/官网新闻"])
+async def test_local_brief_query_shares_card_and_sends_caption(app: App, fake_service, monkeypatch, command):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from src.plugins.sc_query import news
+
+    note = SimpleNamespace(id="new", title="Example", url="https://robertsspaceindustries.com/example")
+    is_patch = command == "/补丁总结"
+    matcher = news.summary_cmd if is_patch else news.article_cmd
+    monkeypatch.setattr(fake_service, "patch_notes" if is_patch else "commlinks", AsyncMock(return_value=[note]), raising=False)
+    monkeypatch.setattr(news.patch_summary, "load_cache", lambda: {})
+    monkeypatch.setattr(news.config, "sc_patch_summary", False)
+    brief = AsyncMock(return_value="标题\n正文\n" + note.url)
+    monkeypatch.setattr(news.news_briefs, "patch_brief" if is_patch else "commlink_brief", brief)
+    monkeypatch.setattr(news, "official_brief_card", AsyncMock(return_value=b"new card"))
+    async with app.test_matcher(matcher) as ctx:
+        bot = ctx.create_bot(base=Bot)
+        event = group_message(command)
+        ctx.receive_event(bot, event)
+        ctx.should_call_send(event, Message(MessageSegment.image(b"new card")) + MessageSegment.text("标题 正文"), result=None)
+        ctx.should_finished(matcher)
+    brief.assert_awaited_once_with(fake_service, note)
 
 
 def expect_full_ship(ctx, event, name):
@@ -418,6 +473,25 @@ async def test_org_card_short_and_full(app: App):
         full = group_message("/舰队 125848202 介绍", message_id=2)
         ctx.receive_event(bot, full)
         ctx.should_call_send(full, Message(MessageSegment.image(b"ORG+FULL")), result=None)
+
+
+async def test_org_outage_without_snapshot_offers_requested_official_page(app, fake_service, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from scdata.errors import DataSourceError
+    from src.plugins.sc_query import rsi
+
+    monkeypatch.setattr(fake_service, "org", AsyncMock(side_effect=DataSourceError("RSI 官网", "网络错误")))
+    render = AsyncMock(return_value=b"ORG_ENTRY")
+    monkeypatch.setattr(rsi, "org_link_card", render)
+    event = group_message("/舰队 test")
+    async with app.test_matcher(rsi.org_cmd) as ctx:
+        bot = ctx.create_bot(base=Bot)
+        ctx.receive_event(bot, event)
+        ctx.should_call_send(event, Message(MessageSegment.image(b"ORG_ENTRY")), result=None)
+        ctx.should_finished(rsi.org_cmd)
+    render.assert_awaited_once_with("TEST", "https://robertsspaceindustries.com/en/orgs/TEST",
+                                    "暂时无法读取 RSI 舰队档案（网络错误）。")
 
 
 async def test_org_without_sid_shows_home_fleet_with_welcome(app: App):

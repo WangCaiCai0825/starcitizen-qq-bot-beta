@@ -1,133 +1,97 @@
-# 守岸人号舰载AI（测试版）
+# 守岸人号舰载 AI（测试版）
 
-给《星际公民》（Star Citizen）QQ 群用的查询机器人。基于 [NoneBot2](https://nonebot.dev/)，主要通过 **QQ 官方机器人** 接入：群友在群里 @ 机器人发指令，机器人把查到的数据画成图片卡片回复。
+这是给《星际公民》玩家使用的 QQ 官方群机器人。群友可以 @ 机器人查询游戏资料、组队，管理员可以订阅 RSI 官方动态。代码由上游 `blackshoretuner/starcitizen-qq-bot` 的公开版本（`a0d6375`）发展而来。项目由玩家维护，与 CIG、RSI 无官方关联。[上游仓库](https://github.com/blackshoretuner/starcitizen-qq-bot)
 
-本仓库发布面向 QQ 官方机器人沙箱的测试版。原作者为 **blackshoretuner**，本版在上游首个公开版本 `a0d6375` 的基础上开发。[上游源码](https://github.com/blackshoretuner/starcitizen-qq-bot)
+## 常用功能
 
-> 这是一个玩家自制的粉丝项目，和 Cloud Imperium Games / Roberts Space Industries 没有任何关系。Star Citizen®、Roberts Space Industries® 是 Cloud Imperium 的商标。
-
-## 能做什么
-
-**查询（都回复图片卡片）**
-
-| 指令 | 说明 |
+| 群内指令 | 机器人会返回什么 |
 |---|---|
-| `/船 <船名>` | 直接发送战斗篇和系统篇两张卡，涵盖价格、购买租赁地点、武器、防护、飞行性能和组件。有背景资料时附在系统篇。概念船和 NPC 舰船返回各自的专属资料卡。 |
-| `/物品 <名称>` | 组件、武器、护甲：详细属性、同尺寸对比、购买地点、蓝图材料和解锁任务 |
-| `/<类别> [分组]` | 某一类的全部型号，例如 `/护盾`、`/舰炮 S3`、`/手持武器 狙击` |
-| `/价格 <商品>`、`/路线 <商品>` | 商品实时买卖价和库存、利润最高的贸易路线（UEX 数据） |
-| `/维克洛 [名称]` | 维克洛交换合约要带的材料 |
-| `/玩家 <RSI 用户名>`、`/舰队 <SID>` | RSI 公民档案、舰队卡片 |
-| `/排障 <错误码>` | 查看错误原因、处置步骤和资料来源，例如 `/排障 30000` |
-| `/ccu [起点船 目标船]` | 官网现在能升级过去的船；带两艘船时算升级差价 |
-| `/wb`、`/wbccu` | 官网此刻真在卖的战争债券（WB）升级和整船 |
-| `/船厂 [名字]` | 舰船制造商和旗下全部舰船（含概念船） |
-| `/更新`、`/补丁总结` | 最新补丁说明和官方新闻；补丁的中文翻译总结（本机 AI） |
-| `/节日`、`/机库` | 游戏内节日倒计时、行政机库开放时间 |
-| `/邀请奖励`、`/礼宾` | 邀请奖励、礼宾奖励档位 |
-| `/状态`、`/版本`、`/众筹` | RSI 服务器状态、游戏数据版本、众筹总额 |
+| `/帮助` | 当前版本的完整指令图 |
+| `/船 北极星` | 舰船战斗篇、系统篇两张卡，以及可查到的获取方式 |
+| `/物品 <名称>`、`/蓝图 <名称>` | 装备、购买地点、制造材料及可用的解锁信息 |
+| `/查地点 弧光L1` | 地点介绍、设施、资料来源。支持查询斯坦顿、派罗和尼克斯空间站 |
+| `/价格 <商品>`、`/路线 <商品>` | UEX 报价、库存和贸易路线 |
+| `/玩家 <RSI用户名>`、`/舰队 <SID>` | 从 RSI 官网获取的公民档案和舰队资料 |
+| `/排障 30000` | 对应错误码的适用情况、排查步骤和来源 |
+| `/wb`、`/wbccu`、`/ccu` | RSI 商店整船 Warbond、折扣升级包及舰船升级查询 |
+| `/更新`、`/官网新闻`、`/补丁总结 PTU` | Spectrum 补丁列表、Comm-Link 新闻和指定渠道的补丁要点 |
+| `/状态`、`/版本`、`/众筹`、`/节日`、`/机库` | 服务状态、数据版本、众筹金额、活动和机库时间 |
+| `/集结 采矿 3 今晚21:00`、`/加入`、`/退出` | 发起、报名和退出集结。有开始时间的集结到点五小时后静默解散 |
+| `/集结名单`、`/集结队长退出并移交 2` | 查看成员编号，把队长移交给指定正式队员并退出 |
+| `/kook` | 在本地配置的群语音服务器信息 |
 
-名称支持中英文、模糊搜索和常见简称（「黑弯刀」「战神地狱火」都能找到）；匹配到多个结果时列出候选，`@机器人 1` 选第几个。
+名称支持中文、英文和已收录的别名。出现多个搜索结果时，可以按卡片提示回复序号。数据来自 RSI、UEX、Star Citizen Wiki 和星际公民汉化组等来源。
 
-**群聊**
+## 在 Windows 上启动
 
-- 用 `/集结 采矿 3 今晚21:00 缺打手` 发起活动，群友用 `/加入` 报名，满员后排候补，用 `/退出` 取消报名。
-- 已约定开始时间的集结会在开始 5 小时后自动解散，解散时不发群消息。例如今晚 21:00 开始的集结会在次日 02:00 自动解散。未约定开始时间的集结由现任队长或群管理用 `/结束` 手动结束。
-- 队长交接：用 `/集结名单` 查看当前队员编号，1 号是队长，2 号起为正式队员。队长发 `/集结队长退出并移交 2` 后，2 号接任，原队长离队，集结继续。群里有多个集结时可指定活动，例如 `/集结名单 #12` 和 `/集结队长退出并移交 #12 2`。候补按队列递补，移交后以新名单上的编号为准。
-- 进群欢迎默认关闭，可在 `data/social.yaml` 的 `welcome.enabled` 中开启。退群时发送 o7，`@机器人 o7` 等梗词会返回表情卡片。
-- 群内 @ 机器人后输入 `/` 可选快捷指令，`/帮助` 显示完整命令。游戏新闻和补丁通过 `/更新` 查询。
-
-## 数据来源
-
-[Star Citizen Wiki](https://starcitizen.tools/) 和 [api.star-citizen.wiki](https://api.star-citizen.wiki/)、[UEX](https://uexcorp.space/)、RSI 官网公开接口（舰船矩阵、升级商店、商店、Comm-Link、Spectrum 补丁说明）、[星际公民汉化组](https://github.com/StarCitizenToolBox/LocalizationData) 的中文翻译。
-
-## 部署
-
-需要 Python 3.10 以上。先从本仓库拉取代码，进入仓库目录。卡片用 Chromium 截图，Linux 服务器要装中文字体（例如 Ubuntu 的 `fonts-noto-cjk`）。
-
-Windows PowerShell：
+推荐 Python 3.12（64 位）。在仓库目录执行以下 PowerShell 命令。
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 .\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -B bot.py --check
 Copy-Item .env.example .env.dev
+Copy-Item data/social.yaml data/social.local.yaml
 ```
 
-Linux：
+`--check` 会在本机加载 QQ 适配器和全部四个业务插件，无需机器人账号。后两条复制命令仅在新部署时执行。将 QQ 开放平台的 AppID 和 AppSecret 填入自己电脑上 `.env.dev` 的 `QQ_BOTS`。打开群聊事件和回复权限，将机器人加入服务范围内的群，再执行 `.\.venv\Scripts\python.exe -B bot.py`。首次启动会在后台下载公开游戏资料并建立索引。[QQ 开放平台](https://q.qq.com/)
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
-python -m playwright install --with-deps chromium
-cp .env.example .env.dev
+程序使用 QQ 官方 WebSocket 接收事件，并通过官方 API 回复。连接中断或心跳超时会重新连接。Windows 可在任务计划程序中创建「启动时」任务，使用安装虚拟环境的 Windows 账号，程序填 `powershell.exe`，参数填 `-NoProfile -File "仓库的绝对路径\scripts\start_beta.ps1"`。运行日志保存在 `data/logs/`。
+
+Linux 可使用 `python3 -m venv .venv`、`.venv/bin/python -m pip install -e .`、`.venv/bin/python -m playwright install --with-deps chromium`。按上面的说明复制本地配置后，用 `.venv/bin/python bot.py` 启动；系统需要安装可用的中文字体。下文所列离线翻译工具的目录布局针对 Windows。
+
+## 群聊设置
+
+在 `data/social.local.yaml` 的 `official_groups` 中将 Beta 收到事件时的群 openid 映射到该群实际群号。按需填写 `fleet_groups`、KOOK 服务信息、进退群设置。该文件是仓库内示例配置的完整本机副本。修改后重启生效。群标识、用户标识、权限名单和聊天数据由各部署者自行维护。
+
+在 QQ 开放平台的「高级设置 → 菜单与指令 → 群聊场景」里可以依次登记 `/船`、`/版本`、`/节日`、`/wb`、`/kook`、`/机库`、`/集结`、`/更新`、`/玩家`、`/舰队`。保存后，群友 @ 机器人即可使用。完整命令请发送 `/帮助`。
+
+## 开启群内自动播报
+
+1. 在 `.env.dev` 的 `SC_NEWS_PUSH_GROUPS` 填写目标群号的 JSON 整数数组，并为每个群填写上述 openid 对照。群内主动发送权限由 QQ 开放平台控制。
+2. 按需设置 `SC_NEWS_PUSH_MINUTES`，默认每 10 分钟检查一次，最短间隔为 5 分钟。启动后首次读取作为基线。之后发现的 LIVE、PTU 等补丁和官方新闻会生成带来源的图片，并在图下附上文字摘要。
+3. 整船 WB 和 WB CCU 的上架、下架、售罄及恢复销售按商品分别比对。商店变化经连续两次完整采集确认后加入待发队列。程序每分钟处理队列，重启后会继续投递。以上播报独立于主机器人的在线状态。
+
+运行入口默认在未设置 `NO_PROXY` 时启用直连。若电脑已有系统代理且希望维持实机的直连设置，可在启动前设置 `$env:NO_PROXY = '*'`。需要显式代理的数据源可在 `.env.dev` 填写 `SC_HTTP_PROXY`。
+
+### 本机翻译
+
+游戏与官网动态可以直接读取英文原文。要在 Windows 生成离线中文翻译，将工具放到 `SC_NEWS_TRANSLATION_DIR` 指定的目录，默认使用仓库中的 `tools/news-translation/`。
+
+- 主译器使用 llama.cpp。取适合本机的 Windows 压缩包，将包含 `llama-completion.exe` 和配套 DLL 的目录内容解压到 `llama/`。实机使用的版本为 build 12844。[llama.cpp 发行包](https://github.com/ggml-org/llama.cpp/releases/tag/b12844)
+- 下载腾讯 HY-MT1.5-1.8B 的 Q4_K_M 量化文件，将它保存为翻译目录中的 `HY-MT1.5-1.8B-Q4_K_M.gguf`。[腾讯模型文件及许可](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/tree/main)
+- 可选备用译器使用 Argos 的 English → Chinese 模型。下载该语言对的 1.9 软件包，按 ZIP 解压，将 `model/` 和 `sentencepiece.model` 所在目录命名为 `translate-en_zh-1_9/`，放在翻译目录中。在同一翻译目录执行 `py -3.12 -m venv venv` 和 `.\venv\Scripts\python.exe -m pip install ctranslate2 sentencepiece`。[Argos 官方模型索引](https://github.com/argosopentech/argospm-index)
+- `/补丁总结` 还可接入自己的 Ollama。先在 Ollama 拉取准备使用的模型，再设置 `SC_PATCH_SUMMARY=true`、`SC_PATCH_SUMMARY_MODEL` 和 `SC_OLLAMA_URL`。本机模型暂不可用时，群播可保留官方原文要点。
+
+### 可选的主备监控
+
+本功能适合同时管理正式版「守岸人号舰载AI」和 Beta 的群管理员。请使用有权在 QQ 开放平台查看正式版的账号。先运行 `.\.venv\Scripts\python.exe scripts\primary_dashboard.py --login`，在打开的专用窗口登录，回到「我的机器人」，等待验证完成。该会话使用独立目录 `data/private/primary-dashboard/`。若需复用自己的部署目录，可为桌面登录和后台服务设置同一个系统环境变量 `SC_DASHBOARD_PROFILE_DIR` 指向该目录。
+
+在本机创建 `data/failover-config.json`，填入自己的信息。只有配置有效且开启时，Beta 才会启动主备监控。
+
+```json
+{
+  "enabled": true,
+  "beta_app_id": "你的Beta机器人AppID",
+  "group_openid": "你的目标群openid",
+  "primary_name": "守岸人号舰载AI"
+}
 ```
 
-使用该虚拟环境的 Python 执行 `python bot.py --check` 可离线检查插件加载。Windows 执行 `.\.venv\Scripts\python.exe bot.py --check`。完成下方 QQ 配置后，去掉 `--check` 启动机器人。第一次启动会在后台下载游戏数据、建本地数据库，期间查询可能较慢。
+重启 Beta 后，后台约每 22 秒观察一次正式版状态。确认离线后在指定群接管进退群通知，确认上线后回到待机。普通查询和资讯播报继续工作。授权过期时可再次执行上述登录命令。Windows 也可用登录桌面的账号周期执行 `scripts/primary_dashboard_prompt.py`，它检测到会话需要更新时会打开登录窗口。只有在私有目录中自行写入 `quick-login-account.json`（格式 `{"qq":"有授权的QQ号"}`）时，才会选择官方快捷登录页面中完全匹配的账号。
 
-### QQ 官方机器人
+## 卡片和游戏资料
 
-1. 在 QQ 开放平台创建或选择测试机器人，将 AppID 和 AppSecret 填进本机 `.env.dev` 的 `QQ_BOTS`。在沙箱配置里添加测试群或成员。[QQ 开放平台](https://q.qq.com)
-2. 在开放平台的「开发设置 → IP 白名单」里加上运行机器人的服务器 IP
-3. 把机器人拉进群。官方接口不给真实群号，给的是加密过的群 ID：机器人在群里被 @ 一次后，日志里 `[Group:……]` 那串就是，照着填进 `data/social.yaml` 的 `official_groups`
-4. 在「高级设置 → 菜单与指令 → 群聊场景」选择「添加指令」，触发方式选「发送指令」，保持全体群成员可见。按下面顺序添加十条后，点击面板右上角的「保存」。
+`scdata/templates/` 保存卡片模板。`data/troubleshooting_catalog.json` 保存排障正文。需要用自己的样式重建排障卡时，运行 `.\.venv\Scripts\python.exe scripts\render_troubleshooting.py`。其他常用图片由 Chromium 本地生成。要显示自有或获授权的立绘、头像、徽标和蝴蝶装饰，可放入 `scdata/assets/`，对应文件名为 `persona.jpg`、`persona-avatar.png`、`fleet-logo.png`、`butterfly-header.png`、`butterfly-signature.png`。
 
-   `/船`、`/版本`、`/节日`、`/wb`、`/kook`、`/机库`、`/集结`、`/更新`、`/玩家`、`/舰队`。
+公开代码使用示例配置。浏览器会话、私有账号、模型权重、游戏数据库、群聊记录、日志和发送队列均在本机管理。
 
-   `/船` 需要船名，`/玩家` 需要 RSI 用户名，例如 `/船 黑弯刀`。机器人代码可直接处理这些命令，开放平台另外保存每个机器人的面板配置。
+## 开发与验证
 
-机器人通过官方 WebSocket 接收群内 @ 和私聊。消息使用的外部链接需符合该机器人在开放平台的配置。
-
-### Linux 后台运行
-
-用 systemd 托管，掉线自动重启，例如 `/etc/systemd/system/sc-bot.service`：
-
-```ini
-[Unit]
-Description=Star Citizen QQ bot
-After=network-online.target
-
-[Service]
-WorkingDirectory=/opt/sc-bot
-ExecStart=/opt/sc-bot/.venv/bin/python bot.py
-Restart=always
-RestartSec=10
-Environment=TZ=Asia/Shanghai
-
-[Install]
-WantedBy=multi-user.target
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-## 配置文件
-
-| 文件 | 内容 |
-|---|---|
-| `.env.dev` | 本机沙箱账号、数据源和查询开关，从 `.env.example` 复制 |
-| `data/social.yaml` | 舰队群、官方机器人群 ID 对照、欢迎词、梗词表情、KOOK 信息 |
-| `data/aliases.yaml` | 船名和物品的别名、简称 |
-| `data/sc_festivals.yaml`、`data/sc_exec_hangar.yaml`、`data/sc_rewards.yaml` | 节日日期、行政机库周期、邀请和礼宾奖励 |
-| `scdata/brand.py` | 卡片上的舰队名、机器人名和徽标 |
-
-## 图片素材
-
-公开版可直接生成带标题、文字和内置装饰的帮助卡；`data/troubleshooting_cards/` 提供可直接回复的排障图卡。若要在自己的部署中显示立绘和头像，可将自有或获授权的图片放到以下位置。
-
-| 仓库内的本地文件 | 用途 |
-|---|---|
-| `scdata/assets/persona.jpg` | 帮助卡右侧的角色立绘 |
-| `预览/模板素材/persona-avatar.png` | 机器人名称旁的头像 |
-| `预览/模板素材/fleet-logo.png` | 舰队徽标的备用图 |
-| `预览/模板素材/butterfly-header.png` | 卡头装饰 |
-| `预览/模板素材/butterfly-signature.png` | 签名装饰 |
-
-按需创建目录并重启机器人，再发送 `/帮助` 查看效果。这些本地素材已加入 Git 忽略规则。其他可选素材见[素材说明](scdata/assets/README.md)。
-
-## 开发
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
-
-`scdata/` 是不依赖 NoneBot 的数据层（数据源、搜索、卡片渲染），`src/plugins/` 是机器人插件。
+`scdata/` 负责资料读取、搜索和制图，`src/plugins/` 处理群查询、集结与消息事件，`src/qq_gateway.py` 负责官方连接恢复。

@@ -5,6 +5,7 @@ import asyncio
 import json
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -16,19 +17,21 @@ from scdata.troubleshooting import DEFAULT_CATALOG
 from scdata.troubleshooting_cards import CARD_DIR, card_html
 from scdata.troubleshooting_supplements import supplemental_entries
 
+
 async def render_all(catalog, directory):
     entries = [*catalog["entries"], *supplemental_entries(catalog)]
     ids = [entry["id"] for entry in entries]
     if not entries or len(ids) != len(set(ids)) or any(not re.fullmatch(r"(?:SC|FAMILY|PENDING)-\d+", item) for item in ids):
         raise ValueError("资料缺少有效的唯一条目标识")
     directory.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M")
     checked_at = catalog["checked_at"]
     limit = asyncio.Semaphore(4)
 
     async def render(entry):
         output = directory / (entry["id"] + ".jpg")
         async with limit:
-            html = card_html(entry, checked_at)
+            html = card_html(entry, checked_at, now)
             image = await get_renderer().screenshot(html)
             if not image.startswith(b"\xff\xd8") or not image.endswith(b"\xff\xd9"):
                 raise ValueError(f"{entry['id']} 生成了无效图片")

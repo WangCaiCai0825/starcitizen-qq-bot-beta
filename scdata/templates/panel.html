@@ -5,15 +5,18 @@
 <meta charset="utf-8">
 <style>
 {% include '_theme.css' %}
-  .banner { height: 190px; background: #050913 center / cover no-repeat; position: relative; }
-  .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,18,32,0) 30%, var(--bg) 100%); }
+  .org-banner { display: block; width: 100%; height: auto; }
+  .org-details { position: relative; isolation: isolate; }
+  .org-scenery { position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none;
+    width: 100%; height: auto; max-height: 100%; object-fit: contain; object-position: center top;
+    opacity: .25; mask-image: linear-gradient(to bottom, black 88%, transparent); }
   .header { display: flex; align-items: center; gap: 20px; padding: 24px 28px 14px;
     background: linear-gradient(135deg, #12284a 0%, #0b1220 70%); border-bottom: 1px solid var(--line); }
-  .banner + .header { background: none; border-bottom: none; margin-top: -70px; position: relative; z-index: 1; }
   .avatar { width: 112px; height: 112px; flex: none; border-radius: 16px; border: 2px solid var(--line);
     background: #050913 center / cover no-repeat; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   .avatar.round { border-radius: 50%; }
-  .avatar.contain { background-size: contain; background-color: #0f1728; }
+  .avatar.contain { overflow: hidden; background-color: #0f1728; }
+  .avatar.contain img { display: block; width: 100%; height: 100%; object-fit: scale-down; }
   .header h1 { font-size: 32px; font-weight: 700; line-height: 1.2; word-break: break-all; }
   .header .sub { color: #c9d6ea; font-size: 17px; margin-top: 4px; }
   .header .caption { color: var(--muted); font-size: 14px; margin-top: 4px; }
@@ -78,27 +81,27 @@
   .notice.good { background: rgba(74,222,128,.08); border-color: rgba(74,222,128,.35); color: #d4f5df; }
 {% if brand %}
 {% include '_shore.css' %}
-  .srcnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
-  {% if brand.cropped_header %}
-  .brand-strip img.butterfly {
-    left: 330.667px !important; top: 2px !important; width: 56px !important;
-    transform: none !important; filter: none; opacity: 1 !important;
-  }
-  {% endif %}
-  {% if brand.cropped_footer %}
-  .signature img.rest { width: 30px; filter: none; }
-  {% endif %}
 {% endif %}
-{% if kook_panel %}
-  .footer { align-items: center; }
+{% if official_panel %}
+  .header h1, .header .sub, .text p, .official-url, .srcnote { overflow-wrap: anywhere; }
+  .brief-group + .brief-group { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .brief-label { font-size: 15px; color: var(--accent); margin-bottom: 3px; }
+  .brief-point + .brief-point { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .brief-label ~ .brief-point + .brief-point { border: 0; margin-top: 6px; padding-top: 0; }
+  .official-url { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 14px; }
 {% endif %}
 </style>
 </head>
 <body>
-  {{ deco.strip(brand, brand_label or "舰载终端") }}
-  {% if banner %}<div class="banner" style="background-image: url('{{ banner }}')"></div>{% endif %}
+  {{ deco.strip(brand) }}
+  {% if banner %}<img class="org-banner" src="{{ banner }}" alt="舰队横幅">{% endif %}
+  {% if org_background %}<div class="org-details"><img class="org-scenery" src="{{ org_background }}" alt="">{% endif %}
   <div class="header">
-    {% if avatar %}<div class="avatar {{ avatar_style or '' }}" style="background-image: url('{{ avatar }}')"></div>{% endif %}
+    {% if avatar and avatar_style == 'contain' %}
+    <div class="avatar contain"><img src="{{ avatar }}" alt="舰队徽标"></div>
+    {% elif avatar %}
+    <div class="avatar {{ avatar_style or '' }}" style="background-image: url('{{ avatar }}')"></div>
+    {% endif %}
     <div>
       <h1>{{ title }}</h1>
       {% if subtitle %}<div class="sub">{{ subtitle }}</div>{% endif %}
@@ -140,6 +143,13 @@
       <tr><td colspan="{{ s.headers|length }}" style="color: var(--muted)">{{ s.empty or '暂无数据' }}</td></tr>
       {% endfor %}
     </table>
+    {% elif s.kind == 'brief' %}
+    <div class="text">{% for g in s.groups %}
+      <div class="brief-group">
+        {% if g.label %}<h3 class="brief-label">{{ g.label }}</h3>{% endif %}
+        {% for point in g.points %}<p class="brief-point">{{ point }}</p>{% endfor %}
+      </div>{% endfor %}
+    </div>
     {% elif s.kind == 'text' %}
     <div class="text {% if s.indent %}indent{% endif %}">{% for p in s.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>
     {% elif s.kind == 'status' %}
@@ -166,11 +176,13 @@
 
     {% if notice %}<div class="notice {{ notice_level or '' }}">{{ notice }}</div>{% endif %}
 
+    {% if official_url %}<div class="official-url">{{ url_label or '官方原文' }} · {{ official_url }}</div>{% endif %}
     {% if brand and source %}<div class="srcnote">{{ source }}</div>{% endif %}
     <div class="footer">
       <span>{% if brand %}{{ deco.signature(brand) }}{% else %}{{ source }}{% endif %}</span>
       <span>{% if generated_at %}生成于 {{ generated_at }}{% endif %}</span>
     </div>
   </div>
+  {% if org_background %}</div>{% endif %}
 </body>
 </html>

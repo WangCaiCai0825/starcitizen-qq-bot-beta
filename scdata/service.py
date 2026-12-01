@@ -8,8 +8,8 @@ import mimetypes
 import sqlite3
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, TypeVar
 from urllib.parse import urlparse
@@ -18,13 +18,16 @@ import yaml
 
 from .aliases import Aliases
 from .cache import FileCache, TTLCache
+from .card_cache import CardCache, query_card_layout
 from .config import Settings
 from .database import GameDatabase, build_database, mission_uuid
 from .errors import DataSourceError
 from .http import create_client
 from .localization import Localization
+from .org_snapshot import read_snapshot, update_snapshot
+from .place_lookup import refresh_place_sources
 from . import places
-from .search import Match, NameIndex
+from .search import Match, NameIndex, normalize
 from .sources import rsi_status, rsi_store, rsi_web, sctools, uex, wiki
 
 logger = logging.getLogger("scdata")
@@ -265,6 +268,7 @@ class SCService:
         self.settings = settings
         self.client = create_client(settings)
         self.files = FileCache(settings.cache_dir)
+        self.card_cache = CardCache(settings.cache_dir / "cards", layout=query_card_layout(settings.card_theme))
         self.memo = TTLCache()
         self.aliases = Aliases.load(settings.alias_file)
         self._loc: Localization | None = None
@@ -298,25 +302,26 @@ class SCService:
             return False
         if db is not None:
             logger.info("本地游戏数据库是旧版本（没有蓝图数据），正在重建")
-        await self.rebuild_database()
-        return True
+        return await self.rebuild_database()
 
-    async def rebuild_database(self) -> None:
+    async def rebuild_database(self) -> bool:
         """重新下载全部飞船和物品数据。下载期间旧库照常使用，完成后再替换。"""
         async with self._db_lock:
             try:
                 fresh = await build_database(self.client, self.settings.database_path)
             except DataSourceError as e:
                 logger.warning("本地游戏数据库更新失败，继续使用旧数据：%s", e)
-                return
+                return False
             if self._db is not None:
                 self._db.close()
                 self._db = None
             fresh.replace(self.settings.database_path)
             self.memo.clear()
+            return True
 
     async def warm_up(self) -> None:
         """启动时预先加载索引，避免第一个查询的群友等太久。失败只记日志，查询时会重试。"""
+        await asyncio.to_thread(self.files.prune_abandoned_downloads)
         for name, loader in (
             ("本地化", self.localization),
             ("舰船索引", self.vehicle_index),
@@ -331,6 +336,7 @@ class SCService:
     async def refresh_static(self) -> None:
         """强制重新下载本地化、舰船列表、商品列表并重建索引（每天定时执行）。"""
         tasks = [
+            refresh_place_sources(self),
             self.files.ensure_download(self.client, "global_zh.ini", ZH_INI_URLS, self.settings.static_ttl, force=True),
             self.files.ensure_download(self.client, "labels_en.json", EN_LABELS_URLS, self.settings.static_ttl, force=True),
             self.files.ensure_json("wiki_vehicles.json", self.settings.static_ttl, self._vehicles_json, force=True),
@@ -603,8 +609,8 @@ class SCService:
         """官网商店现在在卖的整船（普通版和战争债券 WB 版）。"""
         return await rsi_store.standalone_ships(self.client)
 
-    async def commlinks(self) -> list[rsi_store.CommLink]:
-        return await rsi_store.commlinks(self.client)
+    async def commlinks(self, page: int = 1) -> list[rsi_store.CommLink]:
+        return await rsi_store.commlinks(self.client, page=page)
 
     async def festival_posts(self, keys: list[str]) -> dict[str, list[rsi_store.CommLink]]:
         """按节日名搜官网 Comm-Link（节日倒计时用来读当年的官方日期）；一小时内同一个名字只搜一次，搜不到就跳过。"""
@@ -620,8 +626,8 @@ class SCService:
         found = await asyncio.gather(*(one(k) for k in keys))
         return dict(zip(keys, found))
 
-    async def patch_notes(self) -> list[rsi_store.PatchNote]:
-        return await rsi_store.patch_notes(self.client)
+    async def patch_notes(self, page: int = 1) -> list[rsi_store.PatchNote]:
+        return await rsi_store.patch_notes(self.client, page=page)
 
     async def patch_note_text(self, note: rsi_store.PatchNote) -> str:
         """补丁说明英文全文（翻译总结用）。"""
@@ -636,7 +642,12 @@ class SCService:
 
     async def find_vehicles(self, query: str) -> list[Match[VehicleRef]]:
         query = Aliases.resolve(self.aliases.ships, query)
-        return (await self.vehicle_index()).search(query)
+        index = await self.vehicle_index()
+        models = self.aliases.ship_families.get(normalize(query))
+        if models:
+            # 家族别名只列出已核实的具体型号，缺失的型号不能由模糊结果代替。
+            return [match for model in models for match in index.search(model) if match.score == 100]
+        return index.search(query)
 
     async def image_data_uri(self, url: str | None) -> str | None:
         """下载并缓存图片，返回可直接嵌进卡片的 data URI；失败返回 None（卡片不显示该图）。"""
@@ -645,7 +656,7 @@ class SCService:
         suffix = Path(urlparse(url).path).suffix.lower() or ".jpg"
         name = f"images/{hashlib.sha256(url.encode()).hexdigest()[:24]}{suffix}"
         try:
-            path = await self.files.ensure_download(self.client, name, [url], timedelta(days=30))
+            path = await self.files.ensure_download(self.client, name, [url], timedelta(days=30), image=True)
         except DataSourceError as e:
             logger.warning("图片下载失败 %s：%s", url, e)
             return None
@@ -819,6 +830,25 @@ class SCService:
         )
 
     async def org(self, sid: str) -> rsi_web.Organization | None:
-        return await self.memo.get_or_set(
-            f"rsi:org:{sid.casefold()}", self.settings.profile_ttl, lambda: rsi_web.fetch_org(self.client, sid)
-        )
+        if not rsi_web.SID_RE.fullmatch(sid):
+            return None
+        sid = sid.upper()
+        path = self.files.path(f"organizations/org-{sid}.json")
+        snapshot = await asyncio.to_thread(read_snapshot, path, sid)
+        ttl = self.settings.profile_ttl
+        if snapshot and snapshot.cached_at and datetime.now(timezone.utc) - snapshot.cached_at < ttl:
+            return replace(snapshot, cached_at=None)
+
+        async def refresh() -> rsi_web.Organization | None:
+            org = await rsi_web.fetch_org(self.client, sid)
+            if org is not None and org.sid.upper() != sid:
+                raise DataSourceError(rsi_web.SOURCE, "官网返回了其他舰队的档案")
+            await asyncio.to_thread(update_snapshot, path, org)
+            return org
+
+        try:
+            return await self.memo.get_or_set(f"rsi:org:{sid}", ttl, refresh)
+        except DataSourceError:
+            if snapshot is not None:
+                return snapshot
+            raise

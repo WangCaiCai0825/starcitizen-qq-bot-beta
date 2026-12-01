@@ -14,20 +14,29 @@ ships:
   红刀: Drake Cutlass Red
   蓝刀: Drake Cutlass Blue
   钢刀: Drake Cutlass Steel
+  # 中文舰队对 Vulture 的两种译法：https://www.biaoju.site/?p=1519
+  秃鹰: Drake Vulture
 
   # ---- 铁砧 ----
   卡拉克: Anvil Carrack
   卡拉克号: Anvil Carrack
   小黄蜂: Anvil F7C Hornet Mk I
-  超黄: Anvil F7C-M Super Hornet Mk II
-  超级黄蜂: Anvil F7C-M Super Hornet Mk II
-  超级大黄蜂: Anvil F7C-M Super Hornet Mk II
+  超黄: F7C-M Super Hornet
+  超级黄蜂: F7C-M Super Hornet
+  超级大黄蜂: F7C-M Super Hornet
+  # 带代数时直达该型号：https://www.bilibili.com/video/BV1UmKAeFEc5/
+  超黄 Mk I: Anvil F7C-M Super Hornet Mk I
+  超黄 Mk II: Anvil F7C-M Super Hornet Mk II
   军黄: Anvil F7A Hornet Mk II
   乌龟: Anvil Terrapin
   小双鱼: Anvil C8 Pisces
 
   # ---- 圣盾 ----
   hammy: Aegis Hammerhead
+  # 玩家双语标题及旧译：https://www.youtube.com/watch?v=WiVzyCaQbXQ
+  日食: Aegis Eclipse
+  # https://www.bilibili.com/read/cv167825/
+  再生者: Aegis Reclaimer
 
   # ---- 十字军 ----
   大力神: Hercules
@@ -43,13 +52,17 @@ ships:
   connie: RSI Constellation Mk IV Andromeda
   蝎子: RSI Scorpius
   牢北: RSI Polaris
+  # https://citizenwiki.cn/Ursa_Medivac
+  医疗熊: RSI Ursa Medivac
+  Nursa: RSI Ursa Medivac
 
   # ---- 概念船 ----
   黑海妖: Kraken
   白海妖: Kraken Privateer
 
   # ---- 武藏 ----
-  星枪: MISC Starlancer MAX
+  # https://robertsspaceindustries.com/comm-link/transmission/20214-MISC-Starlancer-MAX
+  星枪: Starlancer
   加油船: MISC Starfarer
   油船: MISC Starfarer
   民油: MISC Starfarer
@@ -80,7 +93,126 @@ ships:
   八九零: Origin 890 Jump
   诺克斯: Aopoa Nox
 
-items: {}
+  # https://oogc.cc/zy/down-view-1389
+  太空皮卡: C.O. Nomad
+
+  # ---- 巴努 ----
+  # 巴哈姆特舰队周讨论 https://forum.gamer.com.tw/Co.php?bsn=23291&sn=1432
+  # https://citizenwiki.cn/BMM
+  巴商: Merchantman
+  BMM: Merchantman
+  # 玩家舰船评测及航展对照：https://www.gamersky.com/handbook/202105/1392137.shtml
+  # https://www.bilibili.com/video/BV1DJ411i7tM/
+  巴卫: Banu Defender
+  大闸蟹: Banu Defender
+  巴奴防卫者: Banu Defender
+
+  # 星际公民吧：入门船讨论中对同一款小刀的两种称呼和野马的型号缩写。
+  # https://tieba.baidu.com/p/9966994557
+  小刀漫游: Drake Cutter Rambler
+  漫游刀: Drake Cutter Rambler
+  野马A: C.O. Mustang Alpha
+  # https://tieba.baidu.com/p/10806898747
+  黑蜻蜓: Drake Dragonfly
+  # 两个昵称都指舰级；具体型号在 ship_families 中列出。
+  # https://tieba.baidu.com/p/4646586307
+  小姨: Idris-class frigate
+  # https://tieba.baidu.com/p/8960335152
+  普黄: F7C Hornet standard
+  # https://tieba.baidu.com/p/10788659947
+  姨P: Aegis Idris-P
+  姨M: Aegis Idris-M
+  医疗龟: Anvil Terrapin Medic
+  # https://tieba.baidu.com/home/main/?fr=hottopic&ie=utf-8&un=_%E5%8C%97_%E6%BA%9F_
+  小姨M: Aegis Idris-M
+  # https://tieba.baidu.com/p/10773555384
+  # https://support.citizenwiki.cn/d/857-480-tiburon-yi-ci-ping-piao-zai-ju-kuang-sha
+  激光鲨: Aegis Tiburon
+  # https://tieba.baidu.com/p/11206665309
+  星枪MAX: MISC Starlancer MAX
+  # https://tieba.baidu.com/p/10310961195
+  # https://tieba.baidu.com/home/main?fr=home&id=tb.1.10be3dc7.OHAYCagWNXo2AUOJ_EjTqA
+  星枪TAC: MISC Starlancer TAC
+  # 吧内舰船手册所用的旧译。
+  # https://tieba.baidu.com/p/7399204559
+  莱伦: Gatac Railen
+  # https://tieba.baidu.com/p/5643911772
+  伏尔甘: Vulcan
+  # https://tieba.baidu.com/p/5974748961
+  战鹰: Anvil Hawk
+  # https://tieba.baidu.com/p/5094461567
+  巴奴防御者: Banu Defender
+  # https://tieba.baidu.com/p/4606890823
+  890跃进: Origin 890 Jump
+  # https://tieba.baidu.com/p/10716494065
+  比特犬: Drake Pitbull
+
+  # 吧内工程指南按厂商列出的舰名，包括旧译和中文船名混用英文型号的写法。
+  # https://tieba.baidu.com/p/10310961195
+  小刀侦察者: Drake Cutter Scout
+  小刀漫游者: Drake Cutter Rambler
+  先锋重步: Aegis Vanguard Hoplite
+  利爪伯劳鸟: Esperia Talon Shrike
+  X1速度: Origin X1 Velocity
+  600i旅游: Origin 600i Touring
+  卡图Al: Aopoa Khartu-al
+  货运A: MISC Hull A
+  货运C: MISC Hull C
+  野马Alpha: C.O. Mustang Alpha
+  野马Beta: C.O. Mustang Beta
+  野马Delta: C.O. Mustang Delta
+  野马Gamma: C.O. Mustang Gamma
+  野马Omega: C.O. Mustang Omega
+  信赖Kore: MISC Reliant Kore
+  信赖Mako: MISC Reliant Mako
+  信赖Sen: MISC Reliant Sen
+  信赖Tana: MISC Reliant Tana
+
+# F7C-M 有两代。昵称本身不指定代数，群友可以从候选中选择。
+# https://robertsspaceindustries.com/en/ship-matrix
+ship_families:
+  F7C-M Super Hornet:
+    - Anvil F7C-M Super Hornet Mk I
+    - Anvil F7C-M Super Hornet Mk II
+  F7C Hornet standard:
+    - Anvil F7C Hornet Mk I
+    - Anvil F7C Hornet Mk II
+  Idris-class frigate:
+    # 同名的活动版共享显示名，用游戏标识各取一艘标准型号。
+    - AEGS_Idris_M
+    - AEGS_Idris_P
+
+items:
+  # 武器玩家实测：https://www.bilibili.com/video/BV14JJmzCEMN/
+  加仑特: Gallant Rifle
+  加仑特步枪: Gallant Rifle
+  # 舰队兑换清单对涂装的完整称呼：https://huaxiajiandui.space/
+  行政版加仑特步枪: Gallant "Executive Edition" Rifle
+  # 4.3.2 的混合步枪：https://www.bilibili.com/video/BV1Uf4KznE1u/
+  # https://support.citizenwiki.cn/d/552-432-killshot-zhuang-bei-jue-sha
+  派罗AK: Killshot Rifle
+  # 医疗枪与注射笔分别查询：https://www.douyin.com/video/7544229624583081225
+  # https://www.bilibili.com/opus/1036684038764494856
+  医疗枪: ParaMed Medical Device
+  血针: MedPen (Hemozal)
+  # 吧友原帖的标题和正文分别用了「视差」和「视察」。
+  # https://tieba.baidu.com/home/main?fr=pb&id=tb.1.b7006630.ED6XJxWyRw2AsiGlY0WgNA%3Ft%3D1744937742
+  视差能量步枪: Parallax Energy Assault Rifle
+  视察能量步枪: Parallax Energy Assault Rifle
+  视差步枪: Parallax Energy Assault Rifle
+  # https://tieba.baidu.com/p/10984148298
+  多功能工具医疗套件: LifeGuard Medical Attachment
+  # https://tieba.baidu.com/p/6819481859
+  焦热多功能工具: Pyro RYT Multi-Tool
+  # https://tieba.baidu.com/p/7521416214
+  终曲左轮枪: Coda Pistol
+  # https://tieba.baidu.com/home/main?fr=pb&id=tb.1.5608822e.av2CIYsF23z0BE2QyzTk0g%3Ft%3D1539449979
+  德梅克轻机枪: Demeco LMG
 
 commodities:
   量子: Quantainium
+  # 原矿和精炼品在市场中分别定价：https://github.com/Xchiliarch/SC-Mining-Guide
+  量子原矿: Quantainium (Raw)
+  精炼量子矿: Quantainium
+  # 玩家打捞指南：https://forum.gamer.com.tw/C.php?bsn=23291&snA=1053
+  船皮: Recycled Material Composite

@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_onebot_message_translated_for_official_bot():
     from nonebot.adapters.onebot.v11 import Message, MessageSegment
     from nonebot.adapters.qq import Message as QQMessage
@@ -16,9 +19,9 @@ def test_onebot_message_translated_for_official_bot():
 def test_official_group_ids_map_to_real_groups():
     from scdata.brand import is_fleet_group, real_group_id
 
-    assert real_group_id("0000000000000000000000000000aaa1") == 100000001
-    assert is_fleet_group("0000000000000000000000000000AAA1") and not is_fleet_group("DEADBEEF")
-    assert real_group_id(100000002) == 100000002
+    assert real_group_id("fa00000000000000000000000000005b") == 910123001
+    assert is_fleet_group("FA00000000000000000000000000005B") and not is_fleet_group("DEADBEEF")
+    assert real_group_id(910123002) == 910123002
 
 
 async def test_same_image_to_same_group_uploads_once(monkeypatch):
@@ -42,8 +45,8 @@ async def test_same_image_to_same_group_uploads_once(monkeypatch):
     assert len(calls) == 3
 
 
-def qq_group_event(text: str, member: str = "0000000000000000000000000000BBB1", role: str = "member",
-                   group: str = "0000000000000000000000000000AAA1"):
+def qq_group_event(text: str, member: str = "FC00000000000000000000000000005B", role: str = "member",
+                   group: str = "FA00000000000000000000000000005B"):
     from nonebot.adapters.qq import GroupAtMessageCreateEvent
 
     return GroupAtMessageCreateEvent.model_validate({
@@ -53,16 +56,103 @@ def qq_group_event(text: str, member: str = "0000000000000000000000000000BBB1", 
     })
 
 
+@pytest.mark.parametrize("content", ["", " \u3000", "<@!12345> "])
+async def test_official_bare_mention_replies_once(app, content):
+    from nonebot.adapters.qq import Bot
+    from nonebot.adapters.qq.config import BotInfo
+    from nonebot.adapters.qq.models.guild import User
+
+    from src.plugins.sc_query.help import bare_mention
+
+    event = qq_group_event(content)
+    async with app.test_matcher(bare_mention) as ctx:
+        bot = ctx.create_bot(base=Bot, bot_info=BotInfo(id="test", secret=""))
+        bot.self_info = User(id="12345")
+        ctx.receive_event(bot, event)
+        ctx.should_call_send(event, "我在。发 /帮助 查看指令，或发 /船 黑弯刀 查询舰船。")
+        ctx.should_finished(bare_mention)
+
+
+@pytest.mark.parametrize(("content", "extra"), [
+    ("/帮助", {}), ("你好", {}), ("<@!22222>", {}),
+    ("", {"attachments": [{"content_type": "image/png"}]}),
+    ("", {"mentions": [{"scope": "all", "is_you": True, "username": "all"}]}),
+    ("", {"msg_elements": [{"content": "quoted"}]}),
+])
+async def test_official_bare_mention_leaves_other_content_alone(app, content, extra):
+    from nonebot.adapters.qq import Bot, GroupAtMessageCreateEvent
+    from nonebot.adapters.qq.config import BotInfo
+    from nonebot.adapters.qq.models.guild import User
+
+    from src.plugins.sc_query.help import bare_mention
+
+    event = GroupAtMessageCreateEvent.model_validate({**qq_group_event(content).model_dump(), **extra})
+    async with app.test_matcher(bare_mention) as ctx:
+        bot = ctx.create_bot(base=Bot, bot_info=BotInfo(id="test", secret=""))
+        bot.self_info = User(id="12345")
+        ctx.receive_event(bot, event)
+        ctx.should_not_pass_rule(bare_mention)
+
+
+async def test_bare_mention_does_not_reply_to_private_messages_or_unaddressed_group_messages(app):
+    from nonebot.adapters.qq import Bot, C2CMessageCreateEvent, GroupMessageCreateEvent
+    from nonebot.adapters.qq.config import BotInfo
+
+    from src.plugins.sc_query.help import bare_mention
+
+    message = qq_group_event("").model_dump()
+    private = C2CMessageCreateEvent.model_validate({
+        **message, "__type__": "C2C_MESSAGE_CREATE", "author": {"id": "sender", "user_openid": "sender"},
+    })
+    unaddressed = GroupMessageCreateEvent.model_validate({
+        **message, "__type__": "GROUP_MESSAGE_CREATE", "to_me": False,
+    })
+    async with app.test_matcher(bare_mention) as ctx:
+        bot = ctx.create_bot(base=Bot, bot_info=BotInfo(id="test", secret=""))
+        for event in (private, unaddressed):
+            ctx.receive_event(bot, event)
+            ctx.should_not_pass_rule(bare_mention)
+
+
 def test_who_reads_official_events():
     from src.plugins.sc_core import who
 
     me = qq_group_event("/集结", role="owner")
-    assert who.group_id(me) == 100000001 and who.user_id(me) == "20000001" and who.role(me) == "owner"
-    stranger = qq_group_event("你好", member="ABCDEF0123456789")
-    assert who.user_id(stranger) == "ABCDEF0123456789" and who.qq_number(stranger) is None
-    assert who.user_name(stranger) == "群友6789" and who.is_official(stranger)
+    assert who.group_id(me) == 910123001 and who.user_id(me) == "920123001" and who.role(me) == "owner"
+    stranger = qq_group_event("你好", member="ABCDEF0930123019")
+    assert who.user_id(stranger) == "ABCDEF0930123019" and who.qq_number(stranger) is None
+    assert who.user_name(stranger) == "群友3019" and who.is_official(stranger)
     unknown_group = qq_group_event("你好", group="FFFF")
     assert who.group_id(unknown_group) is None
+
+
+async def test_official_rally_creation_is_idempotent_across_restart(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    from nonebot.adapters.qq import Message
+    from scdata.beacons import BeaconStore
+    from src.plugins import sc_fleet
+
+    path = tmp_path / "rally.db"
+    args = Message("采矿 3")
+    event = qq_group_event("/集结 采矿 3")
+    monkeypatch.setattr(sc_fleet, "_card", AsyncMock(return_value="队伍已建立"))
+    monkeypatch.setattr(sc_fleet.beacon_cmd, "finish", AsyncMock())
+    for _ in range(2):
+        store = BeaconStore(path)
+        try:
+            monkeypatch.setattr(sc_fleet, "_store", store)
+            await sc_fleet._beacon(event, args)
+            assert len(store.active_in_group("910123001")) == 1
+        finally:
+            store.close()
+    store = BeaconStore(path)
+    try:
+        monkeypatch.setattr(sc_fleet, "_store", store)
+        await sc_fleet._beacon(event.model_copy(update={"id": "new-message"}), args)
+        assert len(store.active_in_group("910123001")) == 2
+    finally:
+        store.close()
 
 
 async def test_official_captain_hands_over_by_roster_number(app, monkeypatch, tmp_path):
@@ -86,7 +176,7 @@ async def test_official_captain_hands_over_by_roster_number(app, monkeypatch, tm
 
     monkeypatch.setattr(sc_fleet, "beacon_card", render)
     try:
-        beacon = store.create("100000001", captain, BeaconRequest("采矿", 4, ""))
+        beacon = store.create("910123001", captain, BeaconRequest("采矿", 4, ""))
         beacon = store.join(beacon, successor).beacon
         store.join(beacon, other)
         async with app.test_matcher(sc_fleet.transfer_cmd) as ctx:
@@ -145,7 +235,7 @@ def test_choice_from_official_list_answered_by_plain_number():
 
     from src.plugins.sc_query import common
 
-    def napcat(text, user=20000001, group=100000001):
+    def napcat(text, user=920123001, group=910123001):
         return GroupMessageEvent(time=0, self_id=999, post_type="message", sub_type="normal", user_id=user,
                                  message_type="group", message_id=1, message=Message(text), original_message=Message(text),
                                  raw_message=text, font=0, sender=Sender(user_id=user), to_me=False, group_id=group)
@@ -158,8 +248,8 @@ def test_choice_from_official_list_answered_by_plain_number():
     assert common._choice_of(napcat("9")) is None  # 超出范围
     # 认不出 QQ 号的人：挂在群名下，群里谁发序号都行
     common._pending.clear()
-    common._pending[common._owner_key(qq_group_event("/船 徘徊", member="ABCDEF0123456789"))] = common._Pending(["a"], None, 1e18)
+    common._pending[common._owner_key(qq_group_event("/船 徘徊", member="ABCDEF0930123019"))] = common._Pending(["a"], None, 1e18)
     assert common._choice_of(napcat("1", user=555)) is not None
-    assert common._choice_of(napcat("1", group=100000002)) is None  # 别的群不算
+    assert common._choice_of(napcat("1", group=910123002)) is None  # 别的群不算
     assert common._ats_someone_else(napcat("[CQ:at,qq=20000003] 1"))
     common._pending.clear()
