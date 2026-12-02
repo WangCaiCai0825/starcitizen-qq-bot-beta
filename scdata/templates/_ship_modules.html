@@ -1,0 +1,15 @@
+{% if mission_modules %}
+<section class="mission-modules">
+  <h2>任务模块</h2>
+  <div class="module-panel">
+    <p class="module-summary">{{ mission_modules.summary }}</p>
+    {% for module in mission_modules.modules %}
+    <div class="module-row">
+      <div class="module-heading"><strong>{{ module.name }}</strong><span>{{ module.status }}</span></div>
+      <p>{{ module.effect }}</p>
+    </div>
+    {% endfor %}
+    <div class="module-source">官方资料 · {% for source in mission_modules.sources %}<a href="{{ source.url }}">{{ source.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}<br>核对日期 {{ mission_modules.checked_on }}</div>
+  </div>
+</section>
+{% endif %}

@@ -23,8 +23,10 @@ require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 
 from scdata import DataSourceError, brand, get_service, patch_summary  # noqa: E402
-from scdata import news_briefs, store_alerts  # noqa: E402
+from scdata import news_briefs, store_alerts, subscriber_alerts, subscriber_cards  # noqa: E402
+from scdata.subscriber_promotions import promotion_month  # noqa: E402
 from scdata.alert_state import AlertState  # noqa: E402
+from scdata.sources import spectrum_motd  # noqa: E402
 from scdata.news_caption import brief_body, brief_caption  # noqa: E402
 from scdata.card_builder import (  # noqa: E402
     ccu_card,
@@ -99,7 +101,22 @@ async def _wb() -> None:
 
 
 @news_cmd.handle()
-async def _news() -> None:
+async def _news(args: BaseMessage = CommandArg()) -> None:
+    if args.extract_plain_text().strip() == "资料":
+        from scdata.card_builder import _kook_panel
+        from scdata.production_data import catalog_meta, reference_versions
+        svc = get_service()
+        reference = reference_versions(svc)
+        sections = []
+        for channel in ("LIVE", "PTU"):
+            meta = catalog_meta(svc, channel)
+            lines = ["本机查询资料　" + (meta.get("version") or "尚无同版本数据"),
+                     "SCMDB 网页资料　" + (reference.get(channel) or "暂未核验")]
+            if meta.get("delta"):
+                lines.append(meta["previous"] + " → " + meta["version"] + "　" + meta["delta"])
+            sections.append(dict(kind="text", title=channel, paragraphs=lines))
+        await _finish_card(news_cmd, _kook_panel(dict(title="任务、制造与矿产资料版本", sections=sections,
+            source="Star Citizen Wiki · SCMDB 版本清单　scmdb.net")), "资料版本")
     await _finish_query(news_cmd, news_card(get_service(), with_text=True), PATCH_URL + "\n" + COMM_LINK_URL)
 
 
@@ -109,8 +126,13 @@ async def _latest_article() -> None:
     articles = await guard(article_cmd, svc.commlinks())
     if not articles:
         await article_cmd.finish("官网新闻列表暂时为空。")
-    brief = await guard(article_cmd, news_briefs.commlink_brief(svc, articles[0]))
-    await _send_brief(article_cmd.send, brief)
+    latest = articles[0]
+    if promotion_month(latest):
+        payload = await guard(article_cmd, subscriber_alerts.monthly_payload(AlertState(STATE_FILE), svc, latest))
+        await _send_subscriber(article_cmd.send, payload)
+    else:
+        brief = await guard(article_cmd, news_briefs.commlink_brief(svc, latest))
+        await _send_brief(article_cmd.send, brief)
     await article_cmd.finish()
 
 
@@ -189,7 +211,7 @@ async def _summary(args: BaseMessage = CommandArg()) -> None:
 # ---------- 自动播报 ----------
 
 
-async def _check_feed(state, source, fetch_page, brief, groups):
+async def _check_feed(state, source, fetch_page, brief, groups, on_new=None, capture=None):
     items = {str(item.id): item for item in await fetch_page()}
     first_page_size = len(items)
     if not items:
@@ -211,15 +233,19 @@ async def _check_feed(state, source, fetch_page, brief, groups):
             new_ids.append(item_id)
         if len(unseen) < len(older):
             break
+    handled = capture(state, source, items.values()) if capture else set()
     messages = {}
     for item_id in reversed(new_ids):
+        if item_id in handled:
+            continue
         try:
             messages[item_id] = await brief(items[item_id])
         except Exception as exc:
             logger.warning("资讯简报暂未生成：{} {} ({})", source, item_id, type(exc).__name__)
             # 同批次可能跨页。提前确认首页会让下次追赶错过更旧页的失败项。
             return "简报生成失败，保留下次重试"
-    state.observe_feed(source, items, groups, messages)
+    if state.observe_feed(source, items, groups, messages, handled=handled) and on_new:
+        on_new()
     return f"首页 {first_page_size} 条"
 
 
@@ -229,6 +255,25 @@ async def _check_store(state, svc, groups):
                         lambda old, new: store_alerts.format_store_batches(store_alerts.compare_store(old, new)))
     ships = sum(offer["kind"] == "ship" for offer in snapshot.values())
     return f"整船 WB {ships} 个，WB CCU {len(snapshot) - ships} 个"
+
+
+async def _check_motd(state, svc, groups):
+    source = "spectrum_sc_testing_chat"
+    history = await spectrum_motd.fetch_motd_history(svc.client)
+    if not history:
+        raise DataSourceError("SC Feed", "测试频道公告列表为空")
+    revision = state.motd_revision(source)
+    updates = history[-1:] if revision is None else [entry for entry in history if entry.updated_at > revision]
+    queued = 0
+    for entry in updates:
+        lines = entry.text.splitlines()
+        changes = state.motd_changes(source, entry.updated_at, lines)
+        message = await news_briefs.motd_brief(changes, entry.url) if changes else ""
+        added = state.observe_motd(source, entry.updated_at, lines, groups, message, expected_changes=changes)
+        if changes and not added and (state.motd_revision(source) or 0) < entry.updated_at:
+            raise DataSourceError("测试频道每日公告", "本次修订尚未入队，保留下次重试")
+        queued += added
+    return f"读取 {len(history)} 版，加入推送队列 {queued} 条"
 
 
 _push_client: QQBot | None = None
@@ -312,6 +357,12 @@ async def _send_brief(send, message):
     await _send_presented(send, card, body, "")
 
 
+async def _send_subscriber(send, payload):
+    image = await subscriber_cards.render_subscriber_card(payload)
+    card = Message(MessageSegment.image(image)) + MessageSegment.text(subscriber_cards.subscriber_caption(payload))
+    await _send_presented(send, card, subscriber_cards.subscriber_text(payload), "")
+
+
 async def _deliver_one(bot, group, message):
     from src.plugins.sc_core import to_qq_message
 
@@ -323,7 +374,12 @@ async def _deliver_one(bot, group, message):
         qq_message = QQSegment.text(content) if isinstance(content, str) else to_qq_message(content)
         return await bot.send_to_group(group_openid=openid, message=qq_message)
 
-    await _send_brief(send, message)
+    payload = subscriber_alerts.unpack(message)
+    if payload is None:
+        await _send_brief(send, message)
+        return
+    # Keep the source data queued if the local renderer fails; QQ can retry the card.
+    await _send_subscriber(send, payload)
 
 
 async def deliver_alerts():
@@ -342,6 +398,10 @@ async def deliver_alerts():
             if delivery is None:
                 break
             try:
+                payload = subscriber_alerts.unpack(delivery.text)
+                if payload and subscriber_alerts.expired(payload):
+                    state.ack(delivery)
+                    continue
                 await _deliver_one(bot, group, delivery.text)
             except AuditException as exc:
                 state.record_audit(delivery, str(exc.audit_id))
@@ -360,10 +420,20 @@ async def deliver_alerts():
             if state.ack(delivery):
                 sent += 1
                 logger.info("QQ 已接受资讯播报：群 {}，通知 {}", group, delivery.id)
+                if payload:
+                    logger.info("QQ 已接受订阅卡片 {} {}", payload["kind"], payload.get("month") or "、".join(payload["ships"]))
             else:
                 logger.warning("收到 QQ 回执时通知的发送权已过期：群 {}，通知 {}", group, delivery.id)
                 break
     return sent
+
+
+def _production_patch_check(svc):
+    from scdata.production_data import flag_patch
+    flag_patch(svc)
+    job = scheduler.get_job("sc_production_sync")
+    if job and scheduler.running:
+        job.modify(next_run_time=datetime.now(timezone.utc))
 
 
 async def check_news():
@@ -373,8 +443,11 @@ async def check_news():
     svc = get_service()
     state = AlertState(STATE_FILE)
     tasks = {
-        "补丁": _check_feed(state, "patches", svc.patch_notes, partial(news_briefs.patch_brief, svc), groups),
-        "官网新闻": _check_feed(state, "commlinks", svc.commlinks, partial(news_briefs.commlink_brief, svc), groups),
+        "补丁": _check_feed(state, "patches", svc.patch_notes, partial(news_briefs.patch_brief, svc), groups,
+                          partial(_production_patch_check, svc), subscriber_alerts.capture_feed),
+        "官网新闻": _check_feed(state, "commlinks", svc.commlinks, partial(news_briefs.commlink_brief, svc), groups,
+                              capture=subscriber_alerts.capture_feed),
+        "测试频道每日公告": _check_motd(state, svc, groups),
         "商店": _check_store(state, svc, groups),
     }
     results = await asyncio.gather(*tasks.values(), return_exceptions=True)
@@ -392,6 +465,13 @@ async def check_news():
                          next_run_time=datetime.now(timezone.utc), misfire_grace_time=300, max_instances=1, coalesce=True)
 async def _check():
     await check_news()
+
+
+@scheduler.scheduled_job("interval", minutes=1, id="sc_subscriber_updates", max_instances=1, coalesce=True,
+                         next_run_time=datetime.now(timezone.utc), misfire_grace_time=300)
+async def _prepare_subscriber_alerts():
+    if config.sc_news_push_groups:
+        await subscriber_alerts.check(AlertState(STATE_FILE), get_service(), config.sc_news_push_groups)
 
 
 @scheduler.scheduled_job("interval", minutes=1, id="sc_news_delivery", max_instances=1, coalesce=True)

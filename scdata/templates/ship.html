@@ -93,6 +93,7 @@
       {% for k, v in facts %}<div class="fact"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>{% endfor %}
     </div>
 
+    {% include '_ship_modules.html' %}
     {% if npc %}
     <div class="notice">这是 NPC 舰船，玩家买不到也开不了，游戏数据里没有完整的性能和武器。以上规格来自 starcitizen.tools 维基。{% if seen %}<br>出现在：{{ seen }}{% endif %}</div>
     {% elif concept %}

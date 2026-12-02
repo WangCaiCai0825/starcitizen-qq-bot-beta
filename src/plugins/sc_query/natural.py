@@ -6,17 +6,21 @@
 import re
 from typing import Any
 
-from nonebot import get_plugin_config, on_regex
+from nonebot import get_plugin_config, on_message, on_regex
 from nonebot.adapters import Event
 from nonebot.adapters.onebot.v11 import Message
 from nonebot.matcher import Matcher
 from nonebot.params import RegexDict
+from nonebot.rule import Rule
+from nonebot.typing import T_State
 
 from scdata import AnyRef, get_service
+from scdata.ship_modules import module_query_ship
 
 from .cards import item_image, price_image, ship_image
 from .common import guard, offer
 from .config import Config
+from .lookups import send_module_ship
 
 _TAIL = r"(?:啊|呀|呢|吗|嘛)?[?？!！。~～]*$"
 # 第一个字不能是 /，避免和指令重复；名称最长 30 个字，防止长句误触发
@@ -73,9 +77,25 @@ def _register(matcher: Any) -> None:
         await _ask(matcher, current, event, groups)
 
 
+async def _is_module_query(event: Event, state: T_State) -> bool:
+    text = event.get_plaintext().strip()
+    if not text or text.startswith("/") or len(text) > 80:
+        return False
+    ship = module_query_ship(_LEAD_IN.sub("", text))
+    if ship is None:
+        return False
+    state["module_ship"] = ship
+    return True
+
+
 if get_plugin_config(Config).sc_natural_query:
     # 只有真的回答了才拦截后续处理（见 _ask），认不出来的问题交给 @守岸人 对话
     where_matcher = on_regex(WHERE_RE, priority=20, block=False)
     price_matcher = on_regex(PRICE_RE, priority=20, block=False)
     _register(where_matcher)
     _register(price_matcher)
+    module_matcher = on_message(rule=Rule(_is_module_query), priority=20, block=True)
+
+    @module_matcher.handle()
+    async def _modules(event: Event, state: T_State) -> None:
+        await send_module_ship(module_matcher, event, state["module_ship"])

@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 from pathlib import Path
+from datetime import datetime, timezone
 
 from nonebot import get_driver, get_plugin_config, logger, require
 from nonebot.plugin import PluginMetadata
@@ -12,6 +13,7 @@ from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 from scdata import SCService, Settings, get_service, init_service  # noqa: E402
 from scdata.card_builder import card_cache, prerender_all  # noqa: E402
 from scdata.renderer import close_renderer  # noqa: E402
+from scdata.production_data import refresh_catalogs  # noqa: E402
 
 from .config import Config  # noqa: E402
 
@@ -250,6 +252,15 @@ async def _refresh() -> None:
     service.memo.clear()
     card_cache(service).invalidate()
     await _prerender(service)
+
+
+@scheduler.scheduled_job("cron", minute="17,47", id="sc_production_sync", max_instances=1, coalesce=True,
+                         next_run_time=datetime.now(timezone.utc), misfire_grace_time=300)
+async def _production_sync() -> None:
+    try:
+        await refresh_catalogs(get_service())
+    except Exception as exc:
+        logger.warning("制造与任务数据更新中断，下次继续使用已验证的数据重试：{}", str(exc)[:200])
 
 
 # ---------- 给自动看护（watchdog.py）报平安 ----------

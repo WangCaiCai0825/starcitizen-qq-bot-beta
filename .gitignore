@@ -40,6 +40,7 @@ data/*.db-journal
 # 本地游戏数据库（每天重建）
 data/game.db
 data/game.building
+data/production/
 
 # 舰团长给守岸人定下的规则（运行时数据）
 data/chat_rules.json

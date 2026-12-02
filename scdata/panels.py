@@ -902,7 +902,7 @@ def official_brief_context(message: str) -> dict[str, Any]:
     body_title = ""
     if lines[:1] == ["原文要点"] and len(lines) > 1:
         body_title = lines.pop(0)
-    if category in ("游戏补丁", "官网资讯") and lines and all(line.startswith("• ") for line in lines):
+    if category in ("游戏补丁", "官网资讯", "测试服公告") and lines and all(line.startswith("• ") for line in lines):
         groups = []
         for line in lines:
             point = line.removeprefix("• ").strip()
@@ -916,7 +916,8 @@ def official_brief_context(message: str) -> dict[str, Any]:
         sections.append({"kind": "brief", "title": body_title, "groups": groups})
     elif lines:
         sections.append({"kind": "text", "title": body_title, "paragraphs": [line.removeprefix("• ") for line in lines]})
-    source = {"游戏补丁": "RSI Spectrum", "官网资讯": "RSI Comm-Link", "RSI 商店变动": "RSI 公开商店"}
+    source = {"游戏补丁": "RSI Spectrum", "测试服公告": "CIG Spectrum · SC Feed 转录",
+              "官网资讯": "RSI Comm-Link", "RSI 商店变动": "RSI 公开商店"}
     return {"title": title.strip() or category, "subtitle": original or (category if title.strip() else ""),
             "sections": sections, "source": source.get(category, "RSI 官网"), "official_url": url,
             "url_label": "官方商店" if category == "RSI 商店变动" else "官方原文"}

@@ -79,7 +79,7 @@ def _systems(mission: dict[str, Any], debug_name: str | None = None) -> list[str
 
 
 def _standing(mission: dict[str, Any], zh: Callable[[str], str | None]) -> str | None:
-    standing = mission.get("min_standing") or {}
+    standing = (mission.get("reputation_prerequisite") or {}).get("min_standing") or mission.get("min_standing") or {}
     if (standing.get("min_reputation") or 0) > 0 and standing.get("name"):
         return f"声望 ≥ {zh(standing['name']) or standing['name']}"
     return None
@@ -116,7 +116,8 @@ def blueprint_missions(
     ordered = sorted(merged.items(), key=lambda kv: (-kv[1]["chance"], kv[0]))
     rows = []
     for title, m in ordered[:limit]:
-        conditions = [f"掉落 {m['chance'] * 100:.0f}%" if m["chance"] else "", m["standing"] or ""]
+        label = "奖励池最高触发率" if m["count"] > 1 else "奖励池触发率"
+        conditions = [f"{label} {m['chance'] * 100:g}%" if m["chance"] else "", m["standing"] or ""]
         title_zh = zh(title)
         rows.append({
             "title": title_zh or title,

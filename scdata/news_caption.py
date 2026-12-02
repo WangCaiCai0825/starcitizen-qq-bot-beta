@@ -72,14 +72,23 @@ def brief_caption(body: str) -> str:
     points = []
     labels = set()
     bullets = [line[2:] for line in lines[1:] if line.startswith("• ")]
-    for point in sorted(bullets, key=lambda s: _caption_priority(s, category)):
+    # MOTD frequently keeps an older release underneath today's tentative plans.
+    ordered = bullets if category == "测试服公告" else sorted(bullets, key=lambda s: _caption_priority(s, category))
+    for point in ordered:
         label, split, detail = point.partition("｜")
         detail = (detail if split else label).strip()
         if not detail or (split and label in labels):
             continue
         if not re.search(r"[\u3400-\u9fff]", detail):
             continue
-        if category == "官网资讯":
+        if category == "测试服公告":
+            if detail.startswith("原文 · "):
+                if not points:
+                    return "Spectrum 测试频道公告已更新，本条内容见卡片内的官方原文。"
+                continue
+            if label and label != "频道动态":
+                detail = f"{label}公告：{detail}"
+        elif category == "官网资讯":
             detail = _news_excerpt(detail)
         elif split and "已知" in label:
             detail = "已知问题包括" + detail

@@ -30,7 +30,7 @@ def test_blueprint_context_like_fullblock():
     # Wiki 没给星系时从任务内部名称里取
     assert ctx["missions"] == [{
         "title": "Assist Vessel Tranquility", "title_en": "", "variants": "", "giver": "InterSec Defense Solutions",
-        "where": "Nyx", "conditions": "掉落 100%",
+        "where": "Nyx", "conditions": "奖励池触发率 100%",
     }]
 
 
@@ -45,7 +45,7 @@ def test_missions_merged_sorted_and_limited():
     ctx = blueprint_context({"unlocking_missions": entries, "unlocking_missions_count": 11}, missions, ZH)
     rows = ctx["missions"]
     assert [r["title"] for r in rows[:2]] == ["Sure Thing", "Common Job"]
-    assert rows[0]["conditions"] == "掉落 100% · 声望 ≥ Contractor"
+    assert rows[0]["conditions"] == "奖励池触发率 100% · 声望 ≥ Contractor"
     assert rows[1]["variants"] == "3 个变体" and rows[1]["where"] == "Stanton、Pyro"
     assert len(rows) == 6 and ctx["missions_more"] == 3
 

@@ -178,6 +178,23 @@ async def _choose(event: Event) -> None:
     await _finish_all(choice_matcher, await guard(choice_matcher, pending.reply(pending.items[index])))
 
 
+async def send_lookup(
+    matcher: type[Matcher], event: Event, query: str, noun: str,
+    find: Callable[[str], Awaitable[list[Match[T]]]], reply: Callable[[T], Awaitable[Any]],
+) -> None:
+    matches = await guard(matcher, find(query))
+    if not matches:
+        await matcher.finish(
+            await say(
+                "cry",
+                f"没有找到与「{query}」相关的{noun}",
+                ["换个关键词试试，中英文、昵称、同音字都可以"],
+                fallback=f"没有找到与「{query}」相关的{noun}，换个关键词试试",
+            )
+        )
+    await offer(matcher, event, f"找到多个与「{query}」相关的{noun}：", matches, reply)
+
+
 def lookup_command(
     cmd: str,
     aliases: set[str],
@@ -187,12 +204,13 @@ def lookup_command(
     find: Callable[[str], Awaitable[list[Match[T]]]],
     reply: Callable[[T], Awaitable[Any]],
     retired_suffixes: frozenset[str] = frozenset(),
+    handlers: list[Callable[..., Awaitable[Any]]] | None = None,
 ) -> type[Matcher]:
     """「按名称查找 → 唯一则直接回复，多个则列出候选让用户回复序号」的通用指令。
 
     已取消的选项直接提示当前用法，避免被模糊搜索当作名称的一部分。
     """
-    matcher = on_command(cmd, aliases=aliases, priority=10, block=True)
+    matcher = on_command(cmd, aliases=aliases, priority=10, block=True, handlers=handlers)
 
     @matcher.handle()
     async def _search(event: Event, args: Message = CommandArg()) -> None:
@@ -200,16 +218,6 @@ def lookup_command(
         if not query or (retired_suffixes and query.rsplit(maxsplit=1)[-1].casefold() in retired_suffixes):
             first, *rest = usage.split("\n")
             await matcher.finish(await say("think", first, rest, fallback=usage))
-        matches = await guard(matcher, find(query))
-        if not matches:
-            await matcher.finish(
-                await say(
-                    "cry",
-                    f"没有找到与「{query}」相关的{noun}",
-                    ["换个关键词试试，中英文、昵称、同音字都可以"],
-                    fallback=f"没有找到与「{query}」相关的{noun}，换个关键词试试",
-                )
-            )
-        await offer(matcher, event, f"找到多个与「{query}」相关的{noun}：", matches, reply)
+        await send_lookup(matcher, event, query, noun, find, reply)
 
     return matcher

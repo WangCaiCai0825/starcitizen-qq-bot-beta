@@ -1,13 +1,33 @@
 """Durable feed baselines and per-group delivery for official RSI announcements."""
 
 import json
+import re
 import sqlite3
 import time
+import unicodedata
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+
+
+_MOTD_HEADER = re.compile(
+    r"message of the day|just now|(?:\d+|a|an|one)\s+(?:second|minute|hour|day|week|month|year)s? ago",
+    re.IGNORECASE,
+)
+
+
+def _motd_lines(lines: Iterable[str]) -> list[str]:
+    if isinstance(lines, str):
+        lines = lines.splitlines()
+    cleaned = (" ".join(unicodedata.normalize("NFC", line).split()) for line in lines)
+    return list(dict.fromkeys(line for line in cleaned if line and not _MOTD_HEADER.fullmatch(line)))
+
+
+def _motd_changes(row, lines: list[str]) -> list[str]:
+    previous = set(json.loads(row[1]))
+    return [line for line in lines if line not in previous]
 
 
 @dataclass(frozen=True)
@@ -31,6 +51,9 @@ class AlertState:
                 CREATE TABLE IF NOT EXISTS stores (
                     source TEXT PRIMARY KEY, confirmed TEXT NOT NULL, pending TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS motd_snapshots (
+                    source TEXT PRIMARY KEY, revision REAL NOT NULL, lines TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS deliveries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     target INTEGER NOT NULL, text TEXT NOT NULL,
@@ -41,6 +64,17 @@ class AlertState:
                 CREATE TABLE IF NOT EXISTS submitted_for_review (
                     audit_id TEXT PRIMARY KEY, target INTEGER NOT NULL, text TEXT NOT NULL, submitted_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS subscriber_sources (
+                    source TEXT NOT NULL, item_id TEXT NOT NULL, payload TEXT, retry_at REAL NOT NULL,
+                    expires REAL NOT NULL, PRIMARY KEY(source,item_id)
+                );
+                CREATE TABLE IF NOT EXISTS subscriber_month (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1), month TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS subscriber_latest (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1), month TEXT NOT NULL, payload TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS subscriber_ships (name TEXT PRIMARY KEY, expires REAL NOT NULL);
             """)
 
     @contextmanager
@@ -69,7 +103,7 @@ class AlertState:
                        ((group, text) for text in messages if text.strip() for group in targets))
 
     def observe_feed(self, source: str, ids: Iterable[str], groups: Iterable[int],
-                     messages: Mapping[str, str]) -> int:
+                     messages: Mapping[str, str], *, handled: Iterable[str] = ()) -> int:
         """Persist a newest-first feed. An unrendered new item remains eligible for retry."""
         ids = list(dict.fromkeys(ids))
         if not ids:
@@ -78,11 +112,49 @@ class AlertState:
             if db.execute("INSERT OR IGNORE INTO feeds VALUES (?)", (source,)).rowcount:
                 db.executemany("INSERT INTO seen VALUES (?,?)", ((source, item) for item in ids))
                 return 0
+            db.executemany("INSERT OR IGNORE INTO seen VALUES (?,?)", ((source, item) for item in handled))
             ready = [item for item in reversed(self._unseen(db, source, ids))
                      if messages.get(item, "").strip()]
             self._enqueue(db, groups, (messages[item] for item in ready))
             db.executemany("INSERT INTO seen VALUES (?,?)", ((source, item) for item in ready))
             return len(ready)
+
+    def motd_revision(self, source: str) -> float | None:
+        """Return the last committed revision so polling can replay newer snapshots in order."""
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            row = db.execute("SELECT revision FROM motd_snapshots WHERE source=?", (source,)).fetchone()
+        return row[0] if row is not None else None
+
+    def motd_changes(self, source: str, revision: float, lines: Iterable[str]) -> list[str]:
+        """Preview new or rewritten paragraphs for rendering before acquiring a write lock."""
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            row = db.execute("SELECT revision,lines FROM motd_snapshots WHERE source=?", (source,)).fetchone()
+        if row is None or revision <= row[0]:
+            return []
+        return _motd_changes(row, _motd_lines(lines))
+
+    def observe_motd(self, source: str, revision: float, lines: Iterable[str], groups: Iterable[int],
+                     message: str, *, expected_changes: Iterable[str]) -> int:
+        """Commit the snapshot and its combined delivery together if the rendered diff is still current."""
+        current = _motd_lines(lines)
+        if not current:
+            return 0
+        with self._write() as db:
+            row = db.execute("SELECT revision,lines FROM motd_snapshots WHERE source=?", (source,)).fetchone()
+            if row is not None and revision <= row[0]:
+                return 0
+            changes = _motd_changes(row, current) if row is not None else []
+            if changes:
+                targets = tuple(groups)
+                if changes != list(expected_changes) or not message.strip() or not targets:
+                    return 0
+                self._enqueue(db, targets, [message])
+            db.execute(
+                "INSERT INTO motd_snapshots(source,revision,lines) VALUES (?,?,?) "
+                "ON CONFLICT(source) DO UPDATE SET revision=excluded.revision,lines=excluded.lines",
+                (source, revision, json.dumps(current, ensure_ascii=False)),
+            )
+        return int(bool(changes))
 
     def observe_store(self, source: str, snapshot: dict[str, dict], groups: Iterable[int],
                       render_change: Callable[[dict, dict], str | list[str]]) -> int:

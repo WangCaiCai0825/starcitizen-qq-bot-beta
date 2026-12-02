@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
+from .ship_modules import CATALOG as SHIP_MODULE_CATALOG
+
 log = logging.getLogger(__name__)
 DAY_STARTS_AT = timedelta(hours=5, minutes=17)
 _UNSAFE = re.compile(r"[^0-9A-Za-z_.-]+")
@@ -28,7 +30,7 @@ def query_card_layout(theme: str) -> bytes:
     source = Path(__file__).parent
     templates = source / "templates"
     names = ("_theme.css", "_shore.css", "_brand.html", "ship.html", "ship_detail.html", "item.html", "list.html")
-    files = [templates / name for name in names]
+    files = [*(templates / name for name in names), templates / "_ship_modules.html", SHIP_MODULE_CATALOG]
     files.extend(sorted(p for p in (source / "assets").iterdir() if p.suffix.lower() in {".png", ".jpg", ".webp"}))
     digest = hashlib.sha256(theme.encode())
     for path in files:

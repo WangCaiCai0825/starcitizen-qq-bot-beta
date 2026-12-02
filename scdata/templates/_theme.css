@@ -19,4 +19,14 @@
   }
   h2 { font-size: 17px; color: var(--muted); font-weight: 600; margin: 20px 0 10px; }
   h2 small { font-weight: 400; font-size: 14px; }
+  .module-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .module-summary, .module-row p { line-height: 1.5; overflow-wrap: anywhere; }
+  .module-summary { margin-bottom: 11px; }
+  .module-row { border-top: 1px solid var(--line); padding: 10px 0; }
+  .module-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 3px; }
+  .module-heading strong { color: var(--accent); }
+  .module-heading span { color: var(--muted); font-size: 15px; }
+  .module-source, .module-source a, .module-pointer { color: var(--muted); font-size: 14px; }
+  .module-source { border-top: 1px solid var(--line); padding-top: 9px; line-height: 1.5; }
+  .module-pointer { margin-top: 12px; }
   .footer { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; }

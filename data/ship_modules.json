@@ -1,0 +1,725 @@
+{
+  "checked_on": "2026-12-01",
+  "entries": [
+    {
+      "ships": [
+        "Galaxy",
+        "RSI Galaxy",
+        "RSI_Galaxy",
+        "RSI_Galaxy_TEMP_Cargo",
+        "RSI_Galaxy_TEMP_Medical"
+      ],
+      "queries": {
+        "银河": "Galaxy",
+        "银河号": "Galaxy",
+        "RSI银河": "Galaxy"
+      },
+      "summary": "银河的中央任务舱一次装一种模块。以下实装项目按 4.10.3 LIVE 核对，船尾机库保留在不同配置中。",
+      "modules": [
+        {
+          "name": "基础舱",
+          "effect": "随基础船配备，可换为职业模块。基础配置全船有 64 SCU 货格。",
+          "status": "已实装"
+        },
+        {
+          "name": "货运舱",
+          "effect": "增加 656 SCU 货格，全船达到 720 SCU。工业升降机和牵引光束控制台用于装卸货物。",
+          "status": "已实装"
+        },
+        {
+          "name": "医疗舱",
+          "effect": "把中央舱变为野战医院，配有 T1、T2、T3 医疗床和运送病人的专用升降机。",
+          "status": "已实装"
+        },
+        {
+          "name": "精炼舱",
+          "effect": "设计用于在船上加工采矿原料，官方方案包含两台精炼反应器。",
+          "status": "官方规划"
+        },
+        {
+          "name": "制造舱",
+          "effect": "官方公布了船上制造用途，具体配方和产能尚待公布。",
+          "status": "官方规划"
+        },
+        {
+          "name": "基地建造舱",
+          "effect": "官方确认将支持大型基地建造无人机，用于建造地面设施。",
+          "status": "官方规划"
+        }
+      ],
+      "sources": [
+        {
+          "name": "RSI 4.10.3 正式服补丁",
+          "url": "https://robertsspaceindustries.com/en/comm-link/Patch-Notes/21429-Star-Citizen-Alpha-4103"
+        },
+        {
+          "name": "RSI 银河模块与规格",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/18836-RSI-Galaxy"
+        },
+        {
+          "name": "RSI 银河模块问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/19041-Q-A-RSI-Galaxy"
+        },
+        {
+          "name": "CIG 基地建造说明",
+          "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/update-on-galaxy-s-base-building-capabilities/449789"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Retaliator",
+        "Aegis Retaliator",
+        "Retaliator Base",
+        "Retaliator Bomber",
+        "AEGS_Retaliator"
+      ],
+      "queries": {
+        "报复者": "Retaliator",
+        "报复者轰炸机": "Retaliator",
+        "报复者基础型": "Retaliator"
+      },
+      "summary": "舰首、舰尾各有一个独立任务舱。更换时选择对应位置的模块，可以在同一条船上混装货舱和鱼雷舱。",
+      "modules": [
+        {
+          "name": "空舱（前／后）",
+          "effect": "基础配置保留舱位供改装，该位置没有货舱或鱼雷舱的专用设备。",
+          "status": "已实装"
+        },
+        {
+          "name": "货舱（前／后）",
+          "effect": "所选舱位改为载货空间，可按任务只装一端或前后都装。",
+          "status": "已实装"
+        },
+        {
+          "name": "鱼雷舱（前／后）",
+          "effect": "前舱可装 4 枚 S9 鱼雷，后舱可装 2 枚。两舱均采用鱼雷配置时共 6 枚。",
+          "status": "已实装"
+        },
+        {
+          "name": "运兵舱（前）",
+          "effect": "规划为搭载登陆人员，官方设计提供 12 个折叠座位。",
+          "status": "官方规划"
+        },
+        {
+          "name": "居住舱（前／后）",
+          "effect": "规划提供饮食和长期居住设施，可按需要选择对应舱位。",
+          "status": "官方规划"
+        }
+      ],
+      "sources": [
+        {
+          "name": "RSI 报复者模块配置",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/19933-Aegis-Retaliator"
+        },
+        {
+          "name": "CIG 模块问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/14902-Q-A-Retaliator-Modules"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Apollo Triage",
+        "Apollo Medivac",
+        "Apollo Triage Wikelo Sneak Special",
+        "RSI Apollo Triage",
+        "RSI Apollo Medivac",
+        "RSI_Apollo_Triage",
+        "RSI_Apollo_Medivac",
+        "RSI_Apollo_Triage_Collector_Stealth"
+      ],
+      "queries": {
+        "阿波罗": "Apollo",
+        "阿波罗分诊": "Apollo Triage",
+        "阿波罗医疗后送": "Apollo Medivac",
+        "Apollo": "Apollo"
+      },
+      "summary": "阿波罗左右各有一间医疗舱，两侧分别选配床位等级。可混用不同等级，例如一侧收治重伤者，另一侧同时接诊多名轻伤者。",
+      "modules": [
+        {
+          "name": "T1 医疗舱（左／右）",
+          "effect": "每舱 1 张 T1 医疗床，可处理严重伤势，也能处理较轻伤势。",
+          "status": "已实装"
+        },
+        {
+          "name": "T2 医疗舱（左／右）",
+          "effect": "每舱 2 张 T2 医疗床，兼顾中度伤势处置和同时接诊的人数。",
+          "status": "已实装"
+        },
+        {
+          "name": "T3 医疗舱（左／右）",
+          "effect": "每舱 3 张 T3 医疗床，适合同时处置多名轻伤者。两侧同配最多 6 张。",
+          "status": "已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "RSI 阿波罗 Triage",
+          "url": "https://robertsspaceindustries.com/en/pledge/ships/rsi-apollo/Apollo-Triage"
+        },
+        {
+          "name": "RSI 阿波罗 Medivac",
+          "url": "https://robertsspaceindustries.com/en/pledge/ships/rsi-apollo/Apollo-Medivac"
+        },
+        {
+          "name": "CIG 阿波罗医疗问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/16705-Q-A-RSI-Apollo"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "600i",
+        "600i Explorer",
+        "600i Touring",
+        "600i 2951 BIS",
+        "600i Executive Edition",
+        "ORIG_600i",
+        "ORIG_600i_BIS2951",
+        "ORIG_600i_Executive_Edition",
+        "ORIG_600i_Touring"
+      ],
+      "queries": {
+        "600i": "600i",
+        "600i探索": "600i",
+        "600i旅行": "600i Touring",
+        "600i旅游": "600i Touring"
+      },
+      "summary": "探索型和旅行型均已可飞。官方把两种内部配置设计为可互换的核心舱，4.10.3 LIVE 可核实的是两种整船配置，舱段独立换装仍属规划。",
+      "modules": [
+        {
+          "name": "探索舱（Explorer）",
+          "effect": "核心区域提供扫描工作站和地面探险车升降设施，便于着陆后继续勘察。",
+          "status": "配置已实装"
+        },
+        {
+          "name": "旅行舱（Touring）",
+          "effect": "核心区域改为豪华乘客休息区，面向观光和接待任务。",
+          "status": "配置已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 600i 模块问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/16093-Q-A-Origin-600i"
+        },
+        {
+          "name": "RSI 探索型",
+          "url": "https://robertsspaceindustries.com/en/pledge/ships/600i/600i-Explorer"
+        },
+        {
+          "name": "RSI 旅行型",
+          "url": "https://robertsspaceindustries.com/en/pledge/ships/600i/600i-Touring"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Aurora Mk II",
+        "RSI Aurora Mk II",
+        "rsi-aurora-mk2"
+      ],
+      "queries": {
+        "极光 Mk II": "Aurora Mk II",
+        "极光二代": "Aurora Mk II",
+        "极光 MK2": "Aurora Mk II",
+        "Aurora MK2": "Aurora Mk II"
+      },
+      "summary": "极光 Mk II 船尾有一个外置模块位。飞行员可在载具配装界面换装，也可用牵引光束装卸。",
+      "modules": [
+        {
+          "name": "TS 货运模块",
+          "effect": "增加 6 SCU 货位。与船体自带的 2 SCU 合计可运载 8 SCU。",
+          "status": "已实装"
+        },
+        {
+          "name": "DM 战斗模块",
+          "effect": "增设导弹挂架和第三台护盾发生器。模块会增加舰重，操控性能略有下降。",
+          "status": "已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "极光 Mk II 开发者问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/21063-Q-A-RSI-Aurora"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Endeavor",
+        "MISC Endeavor"
+      ],
+      "queries": {
+        "奋进": "Endeavor",
+        "奋进号": "Endeavor",
+        "努力号": "Endeavor"
+      },
+      "summary": "奋进号的科研工作段采用 3×2 挂载网格，每种舱段占用的格数不同。下列为官方概念设计，不能同时装齐全部舱段。",
+      "modules": [
+        {
+          "name": "生物穹顶（2×1）",
+          "effect": "每组含两座温室，用于控制环境、种植和采收作物。",
+          "status": "官方设计"
+        },
+        {
+          "name": "望远镜阵列（2×1）",
+          "effect": "观测远处天体，获取可分析或出售的勘测资料。",
+          "status": "官方设计"
+        },
+        {
+          "name": "超级对撞机（2×2）",
+          "effect": "配有精密工作台，用于调校、测试舰船组件的性能。",
+          "status": "官方设计"
+        },
+        {
+          "name": "通用研究舱（2×1）",
+          "effect": "进行显微观察、样本分析与微重力实验。",
+          "status": "官方设计"
+        },
+        {
+          "name": "通用科学舱（2×1）",
+          "effect": "用计算机和数据库处理研究舱、望远镜取得的数据。",
+          "status": "官方设计"
+        },
+        {
+          "name": "医疗舱（2×2）",
+          "effect": "配备手术室和康复区，可与着舰舱搭配用于救援。",
+          "status": "官方设计"
+        },
+        {
+          "name": "着舰舱（2×1）",
+          "effect": "容纳适配的小型飞船，设有净化设施，便于转运病患。",
+          "status": "官方设计"
+        },
+        {
+          "name": "设备与船员舱（2×1）",
+          "effect": "增设船员生活设施，支持工作段开展长时间任务。",
+          "status": "官方设计"
+        },
+        {
+          "name": "燃料舱（2×1）",
+          "effect": "为长途任务提供额外燃料储备。",
+          "status": "官方设计"
+        }
+      ],
+      "sources": [
+        {
+          "name": "MISC 奋进号舱段目录",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/14972-Research-Unbound-The-MISC-Endeavor"
+        },
+        {
+          "name": "CIG 奋进号设计说明",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/14974-Design-Notes-The-Endeavor"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Caterpillar",
+        "Drake Caterpillar",
+        "Caterpillar Pirate",
+        "Drake Caterpillar Pirate",
+        "Caterpillar Pirate Edition",
+        "Caterpillar Best In Show Edition"
+      ],
+      "queries": {
+        "毛毛虫": "Caterpillar",
+        "卡特": "Caterpillar"
+      },
+      "summary": "货运舱段与侧面的指挥舱各有用途。官方另有货舱定制设计，具体职业舱仍需以正式发布为准。",
+      "modules": [
+        {
+          "name": "标准货运舱段",
+          "effect": "沿船身布置，用于装卸和运送货物。",
+          "status": "已实装"
+        },
+        {
+          "name": "分离式指挥舱",
+          "effect": "对接时驾驶母舰，分离后可独立飞行和量子航行，兼作船员的撤离载具。",
+          "status": "已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "德雷克毛毛虫官方介绍",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/15639-DRAKE-Caterpillar"
+        },
+        {
+          "name": "CIG Alpha 4.8 指挥舱问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/21143-Q-A-Alpha-48-New-Features-Content"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Ironclad",
+        "Drake Ironclad",
+        "Ironclad Assault",
+        "Drake Ironclad Assault"
+      ],
+      "queries": {
+        "铁甲": "Ironclad",
+        "铁甲突袭": "Ironclad Assault",
+        "铁甲突袭型": "Ironclad Assault"
+      },
+      "summary": "铁甲及突袭型与毛毛虫共用德雷克指挥舱接口。货运型和突袭型各有自己的船体布局。",
+      "modules": [
+        {
+          "name": "分离式指挥舱",
+          "effect": "对接时驾驶母舰，分离后可独立飞行和量子航行，兼作船员的撤离载具。",
+          "status": "已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG Alpha 4.8 指挥舱问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/21143-Q-A-Alpha-48-New-Features-Content"
+        },
+        {
+          "name": "CIG 铁甲与突袭型问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/20006-Q-A-Drake-Ironclad"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Carrack",
+        "Anvil Carrack",
+        "Carrack Expedition",
+        "Anvil Carrack Expedition",
+        "Carrack w/C8X",
+        "Carrack Expedition w/C8X",
+        "Carrack w/ C8X",
+        "Carrack Expedition w/ C8X"
+      ],
+      "queries": {
+        "卡拉克": "Carrack",
+        "卡拉克号": "Carrack",
+        "卡拉克远征": "Carrack Expedition"
+      },
+      "summary": "标准型与远征型都有三个腹部货舱。4.10.3 LIVE 的三个舱位均标为固定挂点，其他职业舱的换装尚待官方确认。",
+      "modules": [
+        {
+          "name": "标准腹部货舱 ×3",
+          "effect": "三个独立舱段用于运输货物。舰内医务室、维修区与地图室是船内设施。",
+          "status": "原装货舱已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "铁砧卡拉克官方介绍",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/14323-Into-The-Unknown-A-Carrack-Her-Crew"
+        },
+        {
+          "name": "RSI 舰船矩阵",
+          "url": "https://robertsspaceindustries.com/en/ship-matrix"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Crucible",
+        "Anvil Crucible"
+      ],
+      "queries": {
+        "坩埚": "Crucible",
+        "坩埚号": "Crucible"
+      },
+      "summary": "坩埚设计为移动维修船，带可分离的加压工作舱。官方确认的标准舱为 Scarab。",
+      "modules": [
+        {
+          "name": "Scarab 维修舱",
+          "effect": "停放并固定待修的小型飞船，提供加压作业空间。设计上可与母舰分离并重新对接。",
+          "status": "官方设计"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 坩埚维修船问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/15088-Q-A-Anvil-Crucible"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Vanguard Warden",
+        "Vanguard Harbinger",
+        "Vanguard Sentinel",
+        "Aegis Vanguard Warden",
+        "Aegis Vanguard Harbinger",
+        "Aegis Vanguard Sentinel"
+      ],
+      "queries": {
+        "先锋": "Vanguard",
+        "先锋守望者": "Vanguard Warden",
+        "先锋先驱": "Vanguard Harbinger",
+        "先锋哨兵": "Vanguard Sentinel"
+      },
+      "summary": "CIG 将早期 BUK 套件拆分为中央舱和专属部件。以下为三种中央舱的设计用途。Hoplite 空降型没有这个舱位。",
+      "modules": [
+        {
+          "name": "Warden 生存舱",
+          "effect": "以床位和长期生命维持系统支援远程任务及船员求生。",
+          "status": "已公布换装设计"
+        },
+        {
+          "name": "Harbinger 鱼雷舱",
+          "effect": "以内部鱼雷发射舱承担轰炸任务。",
+          "status": "已公布换装设计"
+        },
+        {
+          "name": "Sentinel 电子战舱",
+          "effect": "配置技术终端和计算机核心，服务于电子战岗位。",
+          "status": "已公布换装设计"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 船厂：型号与模块",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/16205-The-Shipyard-Variants-And-Modules"
+        },
+        {
+          "name": "CIG 先锋系列问答（二）",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/14935-Q-A-Vanguard-Variants-Part-II"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Avenger Titan",
+        "Aegis Avenger Titan",
+        "Avenger Titan Renegade",
+        "Aegis Avenger Titan Renegade",
+        "Avenger Warlock",
+        "Aegis Avenger Warlock",
+        "Avenger Stalker",
+        "Aegis Avenger Stalker"
+      ],
+      "queries": {
+        "复仇者": "Avenger",
+        "复仇者泰坦": "Avenger Titan",
+        "复仇者术士": "Avenger Warlock",
+        "复仇者潜行者": "Avenger Stalker"
+      },
+      "summary": "同一系列按后舱用途发展出三种配置。对应船型已可驾驶。这三种后舱之间的玩家自助换装属于官方公布的设计。",
+      "modules": [
+        {
+          "name": "Titan 货运舱",
+          "effect": "提供货物储运空间，适合小批量货运。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Stalker 拘押舱",
+          "effect": "以拘押单元取代货运区，设计用于运送赏金任务目标。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Warlock EMP 舱",
+          "effect": "安装专用电磁脉冲发生器，用于干扰附近舰船系统。",
+          "status": "对应型号已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 复仇者模块问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/15087-Q-A-Aegis-Avenger-Variants"
+        },
+        {
+          "name": "RSI 舰船矩阵",
+          "url": "https://robertsspaceindustries.com/en/ship-matrix"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "MPUV Cargo",
+        "Argo MPUV Cargo",
+        "MPUV Personnel",
+        "Argo MPUV Personnel",
+        "MPUV Tractor",
+        "Argo MPUV Tractor",
+        "MPUV-1C",
+        "MPUV-1P",
+        "MPUV-1T"
+      ],
+      "queries": {
+        "MPUV": "MPUV",
+        "阿尔戈小货船": "MPUV Cargo",
+        "阿尔戈人员运输船": "MPUV Personnel"
+      },
+      "summary": "MPUV 使用通用驾驶舱配合任务舱。以下注明各型号的正式服配置。CIG 已公布 1T 加装货运舱和载员舱的计划。",
+      "modules": [
+        {
+          "name": "1C 封闭货舱",
+          "effect": "在大型船只、空间站与落地点之间短途转运货物。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "1P 载员舱",
+          "effect": "设有乘客座位，可短途接送最多 8 名乘客及其装备。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "1T 货柜挂架",
+          "effect": "配合牵引光束装卸货物，官方说明可挂载一个 16 SCU 货柜。",
+          "status": "对应型号已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG MPUV Tractor 问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/19966-Q-A-Argo-MPUV-Tractor"
+        },
+        {
+          "name": "Argo MPUV 系列资料",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/15453-Argo-MPUV"
+        },
+        {
+          "name": "RSI 舰船矩阵",
+          "url": "https://robertsspaceindustries.com/en/ship-matrix"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "F7C Hornet Mk I",
+        "F7C-R Hornet Tracker Mk I",
+        "F7C-S Hornet Ghost Mk I",
+        "F7C-M Super Hornet Mk I",
+        "Anvil F7C Hornet Mk I",
+        "Anvil F7C-R Hornet Tracker Mk I",
+        "Anvil F7C-S Hornet Ghost Mk I",
+        "Anvil F7C-M Super Hornet Mk I"
+      ],
+      "queries": {
+        "大黄蜂一代": "F7C Hornet Mk I",
+        "F7C一代": "F7C Hornet Mk I"
+      },
+      "summary": "Mk I 民用型使用可配置的中央挂点。下面列出本代各型号的原厂配置，更换时按实际挂点兼容性选择。",
+      "modules": [
+        {
+          "name": "Stor*All H 货箱",
+          "effect": "基础 F7C 使用中央空间携带小批货物。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Long Look 雷达舱",
+          "effect": "F7C-R 跟踪型配备中央雷达组件，定位于扫描侦察。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Ghost 隐身盖板",
+          "effect": "F7C-S 幽灵型配备刻面中央盖板，用于降低雷达反射。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Super Hornet 球形炮塔",
+          "effect": "F7C-M 超级大黄蜂的中央位置安装武器炮塔，提供额外火力。",
+          "status": "对应型号已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 大黄蜂系列中央挂点说明",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/15768-Q-A-Anvil-Hurricane-Part-II"
+        },
+        {
+          "name": "RSI 舰船矩阵",
+          "url": "https://robertsspaceindustries.com/en/ship-matrix"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "F7C Hornet Mk II",
+        "F7C-R Hornet Tracker Mk II",
+        "F7C-S Hornet Ghost Mk II",
+        "F7C-M Super Hornet Mk II",
+        "Anvil F7C Hornet Mk II",
+        "Anvil F7C-R Hornet Tracker Mk II",
+        "Anvil F7C-S Hornet Ghost Mk II",
+        "Anvil F7C-M Super Hornet Mk II"
+      ],
+      "queries": {
+        "大黄蜂二代": "F7C Hornet Mk II",
+        "F7C二代": "F7C Hornet Mk II"
+      },
+      "summary": "Mk II 民用型使用可配置的中央挂点。下面列出本代各型号的原厂配置，更换时按实际挂点兼容性选择。",
+      "modules": [
+        {
+          "name": "Stor*All H2 货箱",
+          "effect": "基础 F7C 使用中央空间携带小批货物。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Tracker 旋转雷达罩",
+          "effect": "F7C-R 跟踪型配备中央雷达组件，定位于扫描侦察。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Ghost 隐身盖板",
+          "effect": "F7C-S 幽灵型配备刻面中央盖板，用于降低雷达反射。",
+          "status": "对应型号已实装"
+        },
+        {
+          "name": "Super Hornet 球形炮塔",
+          "effect": "F7C-M 超级大黄蜂的中央位置安装武器炮塔，提供额外火力。",
+          "status": "对应型号已实装"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 大黄蜂系列中央挂点说明",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/15768-Q-A-Anvil-Hurricane-Part-II"
+        },
+        {
+          "name": "RSI 舰船矩阵",
+          "url": "https://robertsspaceindustries.com/en/ship-matrix"
+        }
+      ]
+    },
+    {
+      "ships": [
+        "Starfarer",
+        "MISC Starfarer",
+        "Starfarer Gemini",
+        "MISC Starfarer Gemini"
+      ],
+      "queries": {
+        "星际远航者": "Starfarer",
+        "星际远航者双子座": "Starfarer Gemini",
+        "星际远航者双子": "Starfarer Gemini"
+      },
+      "summary": "星际远航者及双子座型的船腹各有六个燃料舱挂点。CIG 另公布了下挂货柜和船首替换件的设计。",
+      "modules": [
+        {
+          "name": "CR-60 燃料舱",
+          "effect": "储存燃料，配合舰上的加油系统为其他船只补给。",
+          "status": "已实装"
+        },
+        {
+          "name": "Stor*All 货柜",
+          "effect": "设计为替换下挂燃料舱，用同一位置载运普通货物。",
+          "status": "官方设计"
+        },
+        {
+          "name": "船首进气器／Gemini 导弹舱",
+          "effect": "官方设计中，两种船体均可在船首选择燃料进气装置或导弹舱。",
+          "status": "已公布换装设计"
+        }
+      ],
+      "sources": [
+        {
+          "name": "CIG 星际远航者设计问答",
+          "url": "https://robertsspaceindustries.com/en/comm-link/engineering/14710-Q-A-MISC-Starfarer-Part-I"
+        },
+        {
+          "name": "CIG 舰对舰加油说明",
+          "url": "https://robertsspaceindustries.com/en/comm-link/transmission/18593-Alpha-317-Ship-To-Ship-Refueling"
+        }
+      ]
+    }
+  ]
+}

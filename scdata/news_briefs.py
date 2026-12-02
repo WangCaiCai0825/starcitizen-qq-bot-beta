@@ -338,6 +338,71 @@ def _message(lines, url):
     return "\n".join([*lines, url])
 
 
+_MOTD_DAYS = {
+    "mánadagr": "周一", "tysdagr": "周二", "monday": "周一", "tuesday": "周二",
+    "wednesday": "周三", "thursday": "周四", "friday": "周五", "saturday": "周六", "sunday": "周日",
+}
+_MOTD_PLAN = re.compile(
+    r"we are (?:currently )?putting together a new build for a potential "
+    r"(?P<version>\d+(?:\.\d+)+) (?P<channel>PTU|EPTU|LIVE) release(?P<today> later today)?[.!]?", re.I,
+)
+_MOTD_RELEASE = re.compile(
+    r"a new (?P<version>\d+(?:\.\d+)+) (?P<channel>PTU|EPTU|LIVE) update is now available to all backers"
+    r"[.!]?(?:\s+(?:version\s*:?\s*)(?P<build>\d+(?:\.\d+)+[-.](?:EPTU|PTU|LIVE)[.-]\d+)[.!]?)?", re.I,
+)
+
+
+def _motd_wording(source):
+    # Match the complete statement so exceptions or qualifications cannot get lost.
+    if match := _MOTD_PLAN.fullmatch(source):
+        when = "公告当天晚些时候" if match["today"] else "后续"
+        return f"团队正在准备 {match['version']} {match['channel'].upper()} 的新构建，可能在{when}发布。"
+    if match := _MOTD_RELEASE.fullmatch(source):
+        build = f"，版本号为 {match['build']}" if match["build"] else ""
+        return f"{match['version']} {match['channel'].upper()} 更新已向全体支持者开放{build}。"
+    return ""
+
+
+def _motd_translation_ok(source, translated):
+    if not re.search(r"[\u3400-\u9fff]", translated):
+        return False
+    tokens = re.findall(r"\b(?:\d+(?:\.\d+)*(?:[-.](?:EPTU|PTU|LIVE)[.-]\d+)?|EPTU|PTU|LIVE)\b", source, re.I)
+    if any(not re.search(r"(?<![A-Za-z0-9.])" + re.escape(token) + r"(?![A-Za-z0-9]|\.\d)", translated, re.I)
+           for token in tokens):
+        return False
+    qualifiers = (
+        (r"\b(?:potential(?:ly)?|might|may|could|hope|hoping|aiming|targeting|tentative|if)\b", "可能|或许|希望|预计|有望|暂定|争取|计划|目标|如果|若"),
+        (r"\b(?:no|not|never|cannot|won't|isn't|aren't|delayed|postponed|cancelled|canceled)\b", "不|未|没|推迟|延期|取消|延后|延迟"),
+    )
+    return all(not re.search(pattern, source, re.I) or re.search(expected, translated) for pattern, expected in qualifiers)
+
+
+async def motd_brief(lines: list[str], url: str) -> str:
+    """Format the changed Spectrum notices in source order, keeping their day and release certainty."""
+    rows = []
+    for line in lines:
+        line = _clean(line).lstrip("☁️ ").removeprefix(":cloud:").strip()
+        day = re.match(r"^\(([^()]{1,24})\)\s*", line)
+        label = _MOTD_DAYS.get(day[1].casefold(), day[1]) if day else "频道动态"
+        for part in (line[day.end():] if day else line).split("|"):
+            source = _clean(part)
+            if source:
+                rows.append((label, source, _motd_wording(source)))
+    originals = list(dict.fromkeys(source for _, source, text in rows if not text))
+    translations = dict(zip(originals, await _translated(originals))) if originals else {}
+    message = ["【测试服公告】Spectrum 测试频道每日公告"]
+    for label, source, text in rows:
+        if not text:
+            candidate = translations.get(source, "")
+            text = candidate if _motd_translation_ok(source, candidate) else "原文 · " + source
+        point = f"• {label}｜{text}"
+        # A long single paragraph must still leave room for the heading and the official source.
+        if len(point.encode()) > 1300:
+            point = point.encode()[:1297].decode(errors="ignore").rstrip() + "…"
+        message.append(point)
+    return _message(message, url)
+
+
 async def patch_brief(svc, note):
     channel = _CHANNELS.get((note.channel or "").upper(), note.channel or "")
     try:
@@ -358,6 +423,11 @@ async def patch_brief(svc, note):
             break
         rendered[source] = translated[0]
     lines = [f"【游戏补丁】{heading}"]
+    if build:
+        from .production_data import catalog_meta
+        meta = catalog_meta(svc, (note.channel or "").upper())
+        if meta.get("delta") and meta["version"].upper() == build[0].upper():
+            lines.append("• 游戏资料变化｜" + meta["delta"])
     if scope := _patch_scope(body):
         lines.append(f"• 适用范围｜{scope}")
     for label, source in points:

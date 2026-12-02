@@ -100,6 +100,7 @@
       {% endfor %}
     </div>
 
+    {% if mission_modules %}<p class="module-pointer">任务模块的用途与实装情况见第 2 张「系统篇」。</p>{% endif %}
     <h2>价格与获取</h2>
     <div class="grid2">
       <div class="panel">
@@ -173,6 +174,7 @@
   <div class="mini-head"><h1>{{ zh_name or en_name }}<small>{% if zh_name %}{{ en_name }} · {% endif %}详细资料 · 2/2 系统篇</small></h1></div>
   {% endif %}
   <div class="content">
+    {% include '_ship_modules.html' %}
     <h2>飞行性能</h2>
     <div class="grid2">
       <div class="panel">{% for k, v in flight.speed %}<div class="kv"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>{% endfor %}</div>

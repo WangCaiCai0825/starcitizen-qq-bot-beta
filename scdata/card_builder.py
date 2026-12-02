@@ -18,6 +18,7 @@ from .cards import _env, concept_card_context, npc_card_context, render_catalog_
 from .catalog import CATEGORIES, MAX_ROWS, Category, Group, build_rows, catalog_entries, paginate
 from .item_cards import item_card_context
 from .ship_detail import render_ship_detail, ship_detail_context
+from .ship_modules import modules_for
 from . import panels
 from .beacons import Beacon
 from .panels import render_panel
@@ -72,6 +73,7 @@ async def ship_card(svc: SCService, ref: VehicleRef, story: bool = False) -> byt
             # 优先用汉化组的游戏内介绍，没有时退回 Wiki 的中文介绍
             background = loc.vehicle_desc(ref.class_name) or (detail.get("game_description") or {}).get("zh_CN")
         context = ship_card_context(detail, ref.zh, await svc.size_class_stats(), loc.zh_for_en, background)
+        context["mission_modules"] = modules_for(ref)
         images = detail.get("images") or []
         context["image"] = await svc.image_data_uri(images[0].get("original_url") if images else None)
         context["generated_at"] = _generated_at()
@@ -108,6 +110,7 @@ async def ship_detail_cards(svc: SCService, ref: VehicleRef, story: bool = False
             description = detail.get("game_description") or {}
             background = loc.vehicle_desc(ref.class_name) or description.get("zh_CN") or description.get("en_EN")
         context = ship_detail_context(detail, ref.zh, loc.zh_for_en, background, await _loaner_names(svc, detail))
+        context["mission_modules"] = modules_for(ref)
         images = detail.get("images") or []
         context["image"] = await svc.image_data_uri(images[0].get("original_url") if images else None)
         context["generated_at"] = _generated_at()
@@ -133,6 +136,7 @@ async def _concept_context(svc: SCService, ref: VehicleRef, detail: dict, story:
         background = loc.vehicle_desc(ref.class_name) or desc.get("zh_CN") or desc.get("en_EN")
     matrix = await svc.matrix_entry(str(detail.get("name") or ref.name), detail.get("slug"))
     context = concept_card_context(detail, ref.zh, background, await _loaner_names(svc, detail), matrix)
+    context["mission_modules"] = modules_for(ref)
     # 维基配图优先，没有就用官网商店图
     image = await svc.concept_image(ref) or (rsi_store.matrix_image(matrix) if matrix else None)
     context["image"] = await svc.image_data_uri(image)
@@ -539,7 +543,14 @@ async def news_card(svc: SCService, notes_limit: int = 5, links_limit: int = 5, 
     links = (await svc.commlinks())[:links_limit] if links is None else links
     uris = await asyncio.gather(*(svc.image_data_uri(l.image) for l in links))
     images = {l.image: u for l, u in zip(links, uris) if l.image and u}
-    return await _official_query(panels.news_context(notes, links, images, datetime.now(TZ), title), with_text=with_text)
+    from .production_data import catalog_meta
+    ctx = panels.news_context(notes, links, images, datetime.now(TZ), title)
+    for channel in ("LIVE", "PTU"):
+        meta = catalog_meta(svc, channel)
+        if meta.get("delta"):
+            ctx["sections"].append(dict(kind="text", title=f"{channel} 游戏资料变化",
+                                        paragraphs=[f"{meta['previous']} → {meta['version']}", meta["delta"]]))
+    return await _official_query(ctx, with_text=with_text)
 
 
 async def patch_summary_card(note: Any, summary: Any, *, with_text: bool = False) -> QueryCard:

@@ -10,8 +10,10 @@ from nonebot.params import CommandArg
 from scdata import get_service
 from scdata.card_builder import _kook_panel
 from scdata.place_lookup import describe_place, search_places
+from scdata.mining_lookup import extract_place_query
 from scdata.space_stations import STATION_STATUS_ZH
 from .common import guard, offer_choices
+from .mining_lookup import mining_card
 from .news import _send_presented
 
 
@@ -111,6 +113,9 @@ place_lookup_cmd = on_command("查地点", priority=10, block=True)
 @place_lookup_cmd.handle()
 async def _lookup(event: Event, args: BaseMessage = CommandArg()) -> None:
     text = args.extract_plain_text().strip().rstrip("？?。").strip()
+    minerals = extract_place_query(text)
+    if minerals is not None:
+        await place_lookup_cmd.finish(await mining_card(minerals, by_place=True))
     digits = "1"
     page_arg = re.search(r"(?:^|\s+)第\s*([^\s页]+)\s*页$", text)
     if page_arg:
